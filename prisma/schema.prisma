@@ -1,0 +1,123 @@
+// prisma/schema.prisma
+// Multi-tenant B2B Invoice SaaS - invoiceflow (Day 1)
+//
+// Core multi-tenancy rule: every tenant-owned table MUST have `orgId`,
+// and every query must be filtered by `{ orgId }`.
+// A `requireOrg(slug)` tenant guard will be added on Day 4.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  OWNER
+  MEMBER
+}
+
+enum Plan {
+  FREE
+  PRO
+}
+
+enum InvoiceStatus {
+  DRAFT
+  SENT
+  PAID
+  OVERDUE
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  name         String?
+  passwordHash String
+  createdAt    DateTime @default(now())
+  memberships  Membership[]
+}
+
+model Organization {
+  id                   String         @id @default(cuid())
+  name                 String
+  slug                 String         @unique
+  plan                 Plan           @default(FREE)
+  defaultCurrency      String         @default("GBP")
+  stripeCustomerId     String?        @unique
+  stripeSubscriptionId String?        @unique
+  createdAt            DateTime       @default(now())
+  memberships          Membership[]
+  invitations          Invitation[]
+  clients              Client[]
+  invoices             Invoice[]
+}
+
+model Membership {
+  id     String  @id @default(cuid())
+  userId String
+  orgId  String
+  role   Role    @default(MEMBER)
+  user   User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  org    Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, orgId])
+  @@index([orgId])
+}
+
+model Invitation {
+  id         String     @id @default(cuid())
+  orgId      String
+  email      String
+  role       Role       @default(MEMBER)
+  token      String     @unique
+  expiresAt  DateTime
+  acceptedAt DateTime?
+  org        Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+  @@index([orgId])
+}
+
+model Client {
+  id      String   @id @default(cuid())
+  orgId   String
+  name    String
+  email   String
+  address String?
+  org     Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  invoices Invoice[]
+
+  @@index([orgId])
+}
+
+model Invoice {
+  id            String          @id @default(cuid())
+  publicId      String          @unique @default(cuid())
+  orgId         String
+  clientId      String
+  number        Int
+  status        InvoiceStatus   @default(DRAFT)
+  currency      String          @default("GBP")
+  vatBps        Int             @default(0) // 20% = 2000
+  issueDate     DateTime        @default(now())
+  dueDate       DateTime
+  paidAt        DateTime?
+  notes         String?
+  stripeSessionId String?      @unique
+  org           Organization    @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  client        Client          @relation(fields: [clientId], references: [id])
+  items         InvoiceItem[]
+
+  @@unique([orgId, number])
+  @@index([orgId, status])
+}
+
+model InvoiceItem {
+  id            String   @id @default(cuid())
+  invoiceId     String
+  description   String
+  quantity      Int
+  unitAmount    Int // minor units: pence/cents
+  invoice       Invoice  @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+}
