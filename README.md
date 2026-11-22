@@ -6,7 +6,7 @@ Multi-tenant B2B Invoice SaaS — Day 1 of a 15-day build.
 
 - Next.js 15 (App Router) + TypeScript + Tailwind CSS
 - Prisma + PostgreSQL (Neon free tier)
-- Auth.js (next-auth@beta) — Day 2
+- Auth.js (next-auth@beta) — Done
 - Stripe (test mode) — Day 5
 - Resend — Day 6
 - Zod — Day 2
@@ -20,6 +20,38 @@ Hosting: Vercel + Neon.
 
 Every tenant-owned table MUST have `orgId`, and every query MUST be filtered by `{ orgId }`.
 A `requireOrg(slug)` tenant guard will be added on Day 4.
+
+## Authentication
+
+Built with Auth.js v5 (`next-auth@beta`) using the Credentials provider and JWT session strategy.
+
+### Flow
+
+1. User registers via `/register` — Zod validation, bcrypt hash (cost 12), user created, auto sign-in, redirect to `/dashboard`
+2. User logs in via `/login` — Zod validation, `signIn("credentials", ...)`, generic error on failure, redirect to `/dashboard` or `callbackUrl`
+3. User logs out via `/dashboard` — `signOut({ redirectTo: "/login" })`
+
+### Architecture
+
+- `src/lib/auth.config.ts` — Edge-safe config (pages, callbacks, session strategy). No Prisma, no bcrypt.
+- `src/lib/auth.ts` — Full config spreading `authConfig`, adds Credentials provider with DB lookup + bcrypt compare. Lazy-loads `db` and `bcryptjs` inside `authorize()` for Edge safety.
+- `src/lib/validators/auth.ts` — Zod schemas (`registerSchema`, `loginSchema`) shared client + server.
+- `src/app/api/auth/[...nextauth]/route.ts` — NextAuth route handler (GET/POST).
+- `src/middleware.ts` — Protects `/dashboard/:path*`. Redirects unauthenticated to `/login?callbackUrl=...`, redirects authenticated away from `/login` and `/register`.
+- `src/app/(auth)/actions.ts` — Server actions: `registerAction`, `loginAction`, `logoutAction`.
+- `src/types/next-auth.d.ts` — Module augmentation for `session.user.id`.
+
+### Security decisions
+
+- **Generic login error** — "Invalid email or password" for all failures, no user enumeration.
+- **Password max length 72** — bcrypt limit. Cost 12. Hashes never returned or logged.
+- **Timing-attack protection** — bcrypt.compare against a dummy hash when user doesn't exist.
+- **Safe callbackUrl** — only relative paths starting with `/` allowed, preventing open redirect.
+- **Email lowercased** everywhere.
+- **Cookies are httpOnly** via Auth.js defaults.
+
+Rate limiting, email verification, and password reset are out of scope for the MVP.
+
 
 ## Architecture diagram
 
@@ -82,6 +114,7 @@ Then edit `.env` with:
 | `STRIPE_SECRET_KEY` | Stripe test mode secret key (Day 5) |
 | `STRIPE_WEBHOOK_SECRET` | Stripe webhook secret (Day 5) |
 | `RESEND_API_KEY` | Resend API key (Day 6) |
+| `AUTH_TRUST_HOST` | `true` for Vercel deployment |
 
 ### 3. Database
 
@@ -135,7 +168,7 @@ Open http://localhost:5555 and confirm all 7 tables exist: `User`, `Organization
 | Day | Feature | Status |
 |---|---|---|
 | 1 | Project setup, Prisma schema, Neon DB, landing page, health API | Done |
-| 2 | Auth.js register/login with Zod validation | |
+| 2 | Auth.js register/login with Zod validation | Done |
 | 3 | Invoice + client CRUD, public invoice view | |
 | 4 | Multi-tenancy guard `requireOrg(slug)`, team/membership management | |
 | 5 | Stripe checkout, customer portal, webhooks | |
