@@ -1,2 +1,3 @@
 // src/lib/validators/index.ts
 export { registerSchema, loginSchema, type RegisterInput, type LoginInput } from "./auth";
+export { createOrgSchema, type CreateOrgInput } from "./org";
