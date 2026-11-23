@@ -12,7 +12,9 @@
     "db:studio": "prisma7 studio",
     "db:generate": "prisma7 generate",
     "test": "vitest",
+    "test:integration": "vitest --config vitest.integration.config.ts",
     "typecheck": "tsc --noEmit",
+    "dev:add-member": "tsx scripts/dev-add-member.ts",
     "postinstall": "prisma7 generate"
   },
   "dependencies": {
