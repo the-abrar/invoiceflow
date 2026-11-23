@@ -2,7 +2,9 @@
 // Tenant-scoped Prisma client.
 //
 // Day 6+ code must use tenantDb(ctx.org.id), never the raw `db`, for tenant
-// tables. Raw `db` is only for auth, org creation and the public invoice page.
+// tables. Raw `db` is only for auth, org creation, the public invoice page,
+// and public invite acceptance (looking up an invitation by token across
+// tenants is inherently cross-tenant).
 //
 // Approach: explicit per-model repositories instead of Prisma `$extends`.
 // Prisma 7's `$extends` with `$allOperations` fights the generated types and

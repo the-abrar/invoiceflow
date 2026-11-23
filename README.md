@@ -7,8 +7,8 @@ Multi-tenant B2B Invoice SaaS — Day 1 of a 15-day build.
 - Next.js 15 (App Router) + TypeScript + Tailwind CSS
 - Prisma + PostgreSQL (Neon free tier)
 - Auth.js (next-auth@beta) — Done
-- Stripe (test mode) — Day 5
-- Resend — Day 6
+- Stripe (test mode) — Day 6
+- Resend — Day 5
 - Zod — Day 2
 - Recharts — Day 7
 - @react-pdf/renderer — Day 8
@@ -126,6 +126,122 @@ Integration tests (`src/tests/integration/isolation.test.ts`, 12 cases) run agai
 10. Deleting an `Organization` cascades its memberships, clients, invoices and items without touching the other org.
 11. `updateOrgNameAction` (with `@/lib/auth` and `next/cache` mocked): OWNER succeeds and only the name changes (slug unchanged); MEMBER gets `FORBIDDEN` with the DB unchanged; non-member gets `NOT_FOUND`; unauthenticated gets `UNAUTHENTICATED`; a forged hidden `orgId` field is ignored.
 12. One user cannot have two memberships in one org (`@@unique([userId, orgId])`).
+13. Invite flow: OWNER creates an invite — row exists, stored `token` is a SHA-256 hash (not the raw link token), expiry is ~7 days, org id comes from the guard.
+14. MEMBER calling `createInviteAction` gets `FORBIDDEN` with no row created; non-member gets `NOT_FOUND`; unauthenticated gets `UNAUTHENTICATED`.
+15. A forged `orgId` field in formData is ignored — the org id always comes from `requireOrgAction`.
+16. Inviting an email that is already a member is rejected; inviting the same email twice leaves exactly ONE pending invite (old token replaced, old token no longer valid).
+17. Pending cap of 20 per org is enforced.
+18. Org A's OWNER cannot revoke or resend Org B's invitation (`NOT_FOUND`, Org B's row unchanged via raw `db`).
+19. Revoke by the right owner deletes the row; the old link then shows invalid.
+20. Accept happy path: matching email (different case) accepts, `Membership` created with the invited role, `acceptedAt` set, redirect target is the org slug.
+21. Accept with a different email is rejected, no `Membership` created, `acceptedAt` still null.
+22. Accept an expired invite is rejected; accept an already accepted invite is rejected; accept a revoked invite is rejected.
+23. Already a member accepting: no duplicate membership, existing role is not changed (e.g. an OWNER accepting a MEMBER invite stays OWNER).
+24. Concurrency: two simultaneous `acceptInviteAction` calls for the same invite produce exactly one acceptance and exactly one `Membership`, no unhandled error.
+25. A user accepting an invite for Org B gains NO access to Org A (`resolveOrgAccess` still returns `not_member`).
+26. Email sender failure: invitation is still created, result contains `emailSent: false` with the one-time link.
+
+### Invitations (Day 5)
+
+#### Flow diagram (ASCII)
+
+```
+Owner (Org A)
+   |
+   |-- Invite teammate (email + role)  --->  createInviteAction
+   |                                               |
+   |                                               v
+   |                                       Store token hash (SHA-256)
+   |                                               |
+   |                                               v
+   |                                       Send email via Resend
+   |                                               |
+   |                                               v
+   |                                      Invitee clicks link
+   |                                               |
+   |                                               v
+   |                                      /invite/{rawToken}
+   |                                               |
+   +-- Logged out? ---> Login/Register ---> callbackUrl=/invite/{token} ---+
+   |                                               |
+   |-- Logged in, wrong email? ---> Mismatch page (masked email, Logout)
+   |                                               |
+   |-- Logged in, matching email? --> Accept button --> acceptInviteAction
+   |                                               |
+   |                                               v
+   |                                       Transaction: mark accepted + create Membership
+   |                                               |
+   |                                               v
+   |                                       Redirect to /dashboard/{org.slug}
+```
+
+#### Token security
+
+- `generateInviteToken()` creates a random 32-byte token (`crypto.randomBytes`, base64url).
+- Only the SHA-256 hash is stored in `Invitation.token`. The raw token exists only in the emailed link and in the one-time "copy link" result returned to the owner right after creation.
+- A DB leak does not leak usable invite links.
+- Acceptance hashes the incoming token and compares against the stored hash.
+
+#### Expiry
+
+- Invitations expire 7 days after creation (`INVITE_TTL_MS`).
+- An expired invite cannot be accepted.
+
+#### Accept rules
+
+- The user must be logged in AND their account email (lowercased) must equal the invitation email (lowercased).
+- Mismatch shows a clear message with the invited email masked (e.g. `j***@gmail.com`), a Logout button, and no org data beyond the org name.
+- Single-use, expired, revoked, and already-member cases each get a clear, friendly page.
+- Already a member: no duplicate membership, existing role is not changed.
+
+#### Race safety
+
+- Acceptance runs in ONE `db.$transaction`:
+  1. `updateMany({ where: { id, acceptedAt: null, expiresAt: { gt: now } }, data: { acceptedAt: now } })` — if count is 0, abort as "no longer valid".
+  2. Create the `Membership`. If a `Membership` already exists (Prisma `P2002`), treat as success without changing the existing role.
+- Two simultaneous accepts produce exactly one acceptance and exactly one `Membership`.
+
+#### Revoke / Resend
+
+- **Revoke** = delete the `Invitation` row (scoped by org via `tenantDb`). Cross-org revoke is impossible — an id from another org affects nothing (`NOT_FOUND`).
+- **Resend** = delete the old pending invite for that email, create a fresh one (new token, new expiry), then send again. Returns the new one-time link.
+
+#### One pending invite per (org, email)
+
+- Enforced in code (no unique index): creating an invite for an email that already has a pending one replaces it.
+- Refuse to invite an email that already belongs to a member of the org.
+- Cap: 20 pending invites per org.
+
+#### Email delivery
+
+- Uses the `resend` package with a lazy-created client (builds and tests don't need `RESEND_API_KEY`).
+- `from` comes from `EMAIL_FROM` (default `InvoiceFlow <onboarding@resend.dev>`).
+- If `RESEND_API_KEY` is empty (dev), sending is skipped and the one-time link is returned.
+- If Resend fails, the invite is kept and `{ ok: false, error }` is returned plus the one-time link so the owner can copy and share it manually.
+- The success state always shows the one-time link in a read-only input with a Copy button, even when the email was sent.
+
+#### Resend onboarding sender limitation
+
+With the default sender `onboarding@resend.dev`, Resend's free tier only delivers to the email address of your Resend account, unless you verify your own domain. So:
+- **Real-email testing**: invite your own Resend account email and check your inbox (and spam folder).
+- **Fake-email testing**: use the copy-link fallback — the link is shown in the success state even when sending is skipped or fails.
+
+For production, verify your own domain in Resend and set `EMAIL_FROM` to your verified domain address.
+
+#### Environment variables
+
+| Variable | Description |
+|---|---|
+| `RESEND_API_KEY` | Resend API key (required for email delivery; dev fallback skips sending) |
+| `EMAIL_FROM` | Sender address (default: `InvoiceFlow <onboarding@resend.dev>`) |
+| `AUTH_URL` | Base URL for invite links (must be set to the live URL on Vercel) |
+
+Vercel: `AUTH_URL` must be set to your live production URL (e.g. `https://invoiceflow.vercel.app`) so invite links point to the correct host.
+
+#### Raw `db` exception
+
+`src/lib/tenant-db.ts` top-of-file comment lists "public invite acceptance" as an allowed exception for raw `db`, since looking up an invitation by token is inherently cross-tenant.
+
 
 ### Running tests
 
@@ -206,10 +322,11 @@ Then edit `.env` with:
 | `DIRECT_URL` | Neon direct connection string (Prisma migrations) |
 | `AUTH_SECRET` | Random string (generate with `npx auth secret`) |
 | `NEXTAUTH_URL` | `http://localhost:3000` |
-| `AUTH_URL` | `http://localhost:3000` |
-| `STRIPE_SECRET_KEY` | Stripe test mode secret key (Day 5) |
-| `STRIPE_WEBHOOK_SECRET` | Stripe webhook secret (Day 5) |
-| `RESEND_API_KEY` | Resend API key (Day 6) |
+| `AUTH_URL` | Base URL for auth and invite links (must be set to the live URL on Vercel) |
+| `STRIPE_SECRET_KEY` | Stripe test mode secret key (Day 6) |
+| `STRIPE_WEBHOOK_SECRET` | Stripe webhook secret (Day 6) |
+| `RESEND_API_KEY` | Resend API key (Day 5 — invitation emails) |
+| `EMAIL_FROM` | Sender address for outbound email (default: `InvoiceFlow <onboarding@resend.dev>`) |
 | `AUTH_TRUST_HOST` | `true` for Vercel deployment |
 
 ### 3. Database
@@ -268,9 +385,9 @@ Open http://localhost:5555 and confirm all 7 tables exist: `User`, `Organization
 | 1 | Project setup, Prisma schema, Neon DB, landing page, health API | Done |
 | 2 | Auth.js register/login with Zod validation | Done |
 | 3 | Create Organization, /dashboard/[orgSlug] routing, workspace switcher | Done |
-| 4 | Multi-tenancy guard `requireOrg(slug)`, team/membership management | |
-| 5 | Stripe checkout, customer portal, webhooks | |
-| 6 | Resend email (invoices, receipts) | |
+| 4 | Multi-tenancy guard `requireOrg(slug)`, team/membership management | Done |
+| 5 | Team invite flow (create, token, email via Resend, accept, pending management) | Done |
+| 6 | Stripe checkout, customer portal, webhooks | |
 | 7 | Invoice + client CRUD, public invoice view | |
 | 8 | @react-pdf/renderer invoice PDF generation | |
 | 9 | Invoice status transitions (SENT → PAID → OVERDUE) | |

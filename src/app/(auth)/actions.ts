@@ -37,6 +37,11 @@ export async function registerAction(prevState: ActionState | undefined, formDat
   }
 
   const { name, email, password }: RegisterInput = parsed.data;
+  const callbackUrl = formData.get("callbackUrl") as string | null;
+
+  if (!isSafeCallbackUrl(callbackUrl)) {
+    return { message: "Invalid callback URL" };
+  }
 
   const existing = await db.user.findUnique({ where: { email }, select: { id: true } });
   if (existing) {
@@ -56,7 +61,7 @@ export async function registerAction(prevState: ActionState | undefined, formDat
     throw error;
   }
 
-  await signIn("credentials", { email, password, redirectTo: "/dashboard" });
+  await signIn("credentials", { email, password, redirectTo: callbackUrl || "/dashboard" });
   return { success: true };
 }
 

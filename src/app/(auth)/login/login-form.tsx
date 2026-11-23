@@ -4,16 +4,20 @@ import { useActionState } from "react";
 import { loginAction } from "@/app/(auth)/actions";
 import { FormField } from "@/components/FormField";
 import { SubmitButton } from "@/components/SubmitButton";
+import Link from "next/link";
 
 interface LoginFormProps {
   sessionExpired: boolean;
+  callbackUrl?: string;
 }
 
-export function LoginForm({ sessionExpired }: LoginFormProps) {
+export function LoginForm({ sessionExpired, callbackUrl }: LoginFormProps) {
   const [state, formAction, isPending] = useActionState(loginAction, {
     message: undefined,
     fieldErrors: undefined,
   });
+
+  const resolvedCallbackUrl = callbackUrl || "/dashboard";
 
   return (
     <div className="min-h-screen flex items-center justify-center p-4 bg-gray-50">
@@ -34,7 +38,7 @@ export function LoginForm({ sessionExpired }: LoginFormProps) {
         )}
 
         <form action={formAction} className="space-y-4">
-          <input type="hidden" name="callbackUrl" value="/dashboard" />
+          <input type="hidden" name="callbackUrl" value={resolvedCallbackUrl} />
 
           <FormField
             id="email"
@@ -61,9 +65,12 @@ export function LoginForm({ sessionExpired }: LoginFormProps) {
 
         <p className="mt-6 text-center text-sm text-gray-600">
           No account yet?{" "}
-          <a href="/register" className="text-blue-600 hover:text-blue-500 font-medium">
+          <Link
+            href={`/register?callbackUrl=${encodeURIComponent(resolvedCallbackUrl)}`}
+            className="text-blue-600 hover:text-blue-500 font-medium"
+          >
             Create an account
-          </a>
+          </Link>
         </p>
       </div>
     </div>
