@@ -72,7 +72,7 @@ Every tenant-owned table (`Organization`, `Membership`, `Client`, `Invoice`, `In
 
 ### Membership check
 
-Every `/dashboard/[orgSlug]/**` page load verifies membership using `userId + slug`. Non-members get `404` (not `403`, so org existence is not revealed). The layout loads `getOrgMembership(userId, slug)` and calls `notFound()` if it returns `null`.
+Every `/dashboard/[orgSlug]/**` page load and every server action verifies membership using `userId + slug` through the `requireOrg` tenant guard. Non-members get `404` (not `403`, so org existence is not revealed); members whose role is too low get `403`; unauthenticated users are redirected to `/login`. Layouts are not enough — Next.js layouts do not re-run on client navigation — so **every page and every server action calls the guard itself**.
 
 ### Last-used-org cookie
 
@@ -81,6 +81,72 @@ Every `/dashboard/[orgSlug]/**` page load verifies membership using `userId + sl
 - `/dashboard` redirects to the last-used org if the user is a member, otherwise to the first org
 
 Full `requireOrg(slug, minRole)` with RBAC (OWNER/MEMBER) and cross-tenant isolation tests come on Day 4.
+
+
+## Tenant isolation & RBAC (Day 4)
+
+### Three layers
+
+1. **Middleware auth** (`src/middleware.ts`) — redirects unauthenticated requests away from `/dashboard/*`, and authenticated users away from `/login` and `/register`. It only knows "signed in or not".
+2. **`requireOrg(slug, minRole?)` guard** on every page and server action — verifies the user's membership from the database on every request (never from the JWT or a cookie; the `last_org` cookie is a hint only) and enforces:
+   - non-member → `404` (`notFound()`, org existence is never revealed),
+   - member whose role is too low → `403` ("You do not have permission to view this page", rendered by the `<Forbidden>` component with a link back to the org overview),
+   - unauthenticated → redirect to `/login`.
+   Since Next.js layouts do not re-run on client-side navigation, **every page and every server action calls the guard itself**.
+3. **`tenantDb(orgId)`** (`src/lib/tenant-db.ts`) — tenant-scoped Prisma wrapper. It auto-scopes `Client`, `Invoice`, `Invitation` and `Membership` for reads and writes (`orgId` is AND-ed into every `where`; a conflicting caller-supplied `orgId` throws; `data.orgId` is forced on create), and scopes `InvoiceItem` through its invoice relation (`where: { invoice: { orgId } }`). `Organization` and `User` are not scoped here: Organization is the tenant root itself (it has no `orgId` column), and User is global (one user can hold memberships in many orgs).
+
+Raw `db` (from `src/lib/db.ts`) is only used for auth, organization creation, and the public invoice page.
+
+### Roles and permissions
+
+| Permission | Minimum role |
+|---|---|
+| `invoice:read`, `invoice:write`, `client:read`, `client:write`, `team:read` | MEMBER |
+| `org:update`, `org:delete`, `team:invite`, `team:remove`, `team:change-role`, `billing:manage` | OWNER |
+
+### 404 vs 403 policy
+
+- **Non-member** → 404. Never reveal that the org exists.
+- **Member, role too low** → 403. Clear "You do not have permission to view this page" UI.
+- **Unauthenticated** → redirect to `/login`.
+
+### How I prove isolation
+
+Integration tests (`src/tests/integration/isolation.test.ts`, 12 cases) run against an isolated Neon `test` branch:
+
+1. `resolveOrgAccess` returns `not_member` for a user on an org they don't belong to, for a user with no memberships, and for invalid slug formats; the same for user D on both orgs.
+2. `resolveOrgAccess(C, orgA, "OWNER")` returns `forbidden`; with `"MEMBER"` it returns ok with role MEMBER; A as OWNER returns ok.
+3. Denied results contain no org data (no `org` key at all).
+4. `tenantDb(orgA.id).client.findMany()` and `.invoice.findMany()` return only Org A's rows.
+5. `findUnique`/`findFirst`/`count` with Org B's ids return null/null/0 through `tenantDb(orgA.id)`.
+6. Cross-tenant `update`/`updateMany`/`delete`/`deleteMany` through `tenantDb(orgA.id)` targeting Org B's rows affect nothing (throw or 0 rows), and the Org B rows are verified unchanged via raw `db`.
+7. `create` through `tenantDb(orgA.id)` with `data.orgId = orgB.id` throws; without `orgId` it is forced to Org A.
+8. `InvoiceItem` access through `tenantDb(orgA.id)` never returns Org B's items (scoped through the invoice relation).
+9. Invoice `number` is unique per org (`@@unique([orgId, number])`): the same number in two orgs is allowed, a duplicate within one org is rejected.
+10. Deleting an `Organization` cascades its memberships, clients, invoices and items without touching the other org.
+11. `updateOrgNameAction` (with `@/lib/auth` and `next/cache` mocked): OWNER succeeds and only the name changes (slug unchanged); MEMBER gets `FORBIDDEN` with the DB unchanged; non-member gets `NOT_FOUND`; unauthenticated gets `UNAUTHENTICATED`; a forged hidden `orgId` field is ignored.
+12. One user cannot have two memberships in one org (`@@unique([userId, orgId])`).
+
+### Running tests
+
+| Script | Description |
+|---|---|
+| `npm test` | Unit tests (Vitest, no database, fast) |
+| `npm run test:integration` | Cross-tenant isolation tests on the Neon `test` branch |
+
+### Neon `test` branch
+
+Integration tests run against an isolated Neon branch named `test`. `TEST_DATABASE_URL` (pooled) and `TEST_DIRECT_URL` (direct) live in `.env` (both are listed with empty values in `.env.example`); the branch is migrated separately, and the integration setup points the app's `db` at it before `@/lib/db` is imported. It aborts if `TEST_DATABASE_URL` is missing or equals `DATABASE_URL`/`DIRECT_URL`.
+
+### Dev-only helper: `dev:add-member`
+
+Invites are a Day 5 feature. To exercise RBAC locally without them, `scripts/dev-add-member.ts` creates or updates a membership:
+
+```powershell
+npm run dev:add-member -- test2@example.com acme-ltd MEMBER
+```
+
+It refuses to run when `NODE_ENV === "production"` or when the `DATABASE_URL` host is not localhost/127.0.0.1 or a `*.neon.tech` host. It prints only what it did, never secrets.
 
 
 ## Architecture diagram
@@ -189,9 +255,11 @@ Open http://localhost:5555 and confirm all 7 tables exist: `User`, `Organization
 | `npm run lint` | Run ESLint |
 | `npm run typecheck` | TypeScript type check (`tsc --noEmit`) |
 | `npm run test` | Run Vitest |
+| `npm run test:integration` | Run cross-tenant isolation tests on the Neon `test` branch |
 | `npm run db:migrate` | Prisma migrate dev |
 | `npm run db:studio` | Open Prisma Studio |
 | `npm run db:generate` | Generate Prisma Client |
+| `npm run dev:add-member` | Dev-only: create/update a membership in an org |
 
 ## Roadmap (15 days)
 
