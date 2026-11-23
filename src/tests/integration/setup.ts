@@ -18,10 +18,10 @@ const mainDirect = process.env.DIRECT_URL;
 if (!testDb) {
   throw new Error("integration setup: TEST_DATABASE_URL is missing");
 }
-if (testDb === mainDb) {
+if (mainDb && testDb === mainDb) {
   throw new Error("integration setup: TEST_DATABASE_URL must not equal DATABASE_URL");
 }
-if (testDirect === mainDirect) {
+if (mainDirect && testDirect === mainDirect) {
   throw new Error("integration setup: TEST_DIRECT_URL must not equal DIRECT_URL");
 }
 
