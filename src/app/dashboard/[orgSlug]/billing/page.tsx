@@ -1,5 +1,6 @@
 import { requireOrgPage } from "@/lib/tenant";
 import Forbidden from "@/components/Forbidden";
+import { PageHeader } from "@/components/PageHeader";
 
 interface PageProps {
   params: Promise<{ orgSlug: string }>;
@@ -13,9 +14,8 @@ export default async function BillingPage({ params }: PageProps) {
   }
 
   return (
-    <div className="bg-white p-6 rounded-lg shadow-sm border border-gray-100">
-      <h2 className="text-lg font-bold text-gray-800 mb-4">Billing</h2>
-      <p className="text-gray-500 text-sm">Billing coming on Day 10</p>
+    <div className="bg-slate-50 min-h-screen">
+      <PageHeader title="Billing" subtitle="Billing coming on Day 10" />
     </div>
   );
 }

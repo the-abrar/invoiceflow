@@ -50,6 +50,19 @@ export default function WorkspaceSwitcher({ orgs, currentSlug }: WorkspaceSwitch
 
   const currentOrg = orgs.find((o) => o.slug === currentSlug);
 
+  const chevron = (
+    <svg
+      className="w-4 h-4 text-gray-400 transition-transform duration-200"
+      fill="none"
+      stroke="currentColor"
+      viewBox="0 0 24 24"
+      style={{ transform: isOpen ? "rotate(180deg)" : "rotate(0deg)" }}
+      aria-hidden="true"
+    >
+      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+    </svg>
+  );
+
   return (
     <div className="relative inline-block">
       <button
@@ -63,7 +76,7 @@ export default function WorkspaceSwitcher({ orgs, currentSlug }: WorkspaceSwitch
           {currentOrg?.name.charAt(0).toUpperCase() || "?"}
         </div>
         <span className="truncate max-w-[120px]">{currentOrg?.name || "Organization"}</span>
-        <span className="w-4 h-4 border-t border-b border-gray-500 transition-transform duration-200" style={{ transform: isOpen ? "rotate(180deg)" : "rotate(0deg)" }} />
+        {chevron}
       </button>
 
       {isOpen && (
@@ -89,7 +102,9 @@ export default function WorkspaceSwitcher({ orgs, currentSlug }: WorkspaceSwitch
                 </div>
                 <span className="truncate">{org.name}</span>
                 {org.slug === currentSlug && (
-                  <span className="ml-auto w-4 h-4 text-blue-600">✓</span>
+                  <svg className="w-4 h-4 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+                  </svg>
                 )}
               </button>
             </form>

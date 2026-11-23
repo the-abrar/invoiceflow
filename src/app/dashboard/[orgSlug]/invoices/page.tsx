@@ -1,5 +1,9 @@
 import { requireOrgPage } from "@/lib/tenant";
 import Forbidden from "@/components/Forbidden";
+import { PageHeader } from "@/components/PageHeader";
+import { EmptyState } from "@/components/EmptyState";
+import Link from "next/link";
+import { SubmitButton } from "@/components/SubmitButton";
 
 interface PageProps {
   params: Promise<{ orgSlug: string }>;
@@ -13,9 +17,17 @@ export default async function InvoicesPage({ params }: PageProps) {
   }
 
   return (
-    <div className="bg-white p-6 rounded-lg shadow-sm border border-gray-100">
-      <h2 className="text-lg font-bold text-gray-800 mb-4">Invoices</h2>
-      <p className="text-gray-500 text-sm">Invoice management coming on Day 6-7</p>
+    <div className="bg-slate-50 min-h-screen">
+      <PageHeader title="Invoices" subtitle="Invoice management" />
+      <EmptyState
+        title="No invoices yet"
+        description="Invoices arrive on Day 7"
+        action={
+          <Link href={`/dashboard/${orgSlug}/invoices/new`}>
+            <SubmitButton>Create invoice</SubmitButton>
+          </Link>
+        }
+      />
     </div>
   );
 }
