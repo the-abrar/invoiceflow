@@ -1,6 +1,6 @@
-import { auth } from "@/lib/auth";
-import { notFound } from "next/navigation";
-import { getOrgMembership } from "@/lib/tenant";
+import { requireOrgPage } from "@/lib/tenant";
+import Forbidden from "@/components/Forbidden";
+import { OrgNameForm } from "./org-name-form";
 
 interface PageProps {
   params: Promise<{ orgSlug: string }>;
@@ -8,16 +8,13 @@ interface PageProps {
 
 export default async function SettingsPage({ params }: PageProps) {
   const { orgSlug } = await params;
-  const session = await auth();
-
-  if (!session?.user) {
-    return null;
+  const guard = await requireOrgPage(orgSlug);
+  if (!guard.ok) {
+    return <Forbidden orgSlug={guard.orgSlug} />;
   }
 
-  const membership = await getOrgMembership(session.user.id, orgSlug);
-  if (!membership) {
-    notFound();
-  }
+  const { org, role } = guard.ctx;
+  const isOwner = role === "OWNER";
 
   return (
     <div className="bg-white p-6 rounded-lg shadow-sm border border-gray-100">
@@ -25,18 +22,21 @@ export default async function SettingsPage({ params }: PageProps) {
       <div className="space-y-3">
         <div className="flex items-center gap-4">
           <span className="w-24 text-sm text-gray-500">Name</span>
-          <span className="text-sm text-gray-800">{membership.org.name}</span>
+          <OrgNameForm orgSlug={orgSlug} isOwner={isOwner} defaultName={org.name} />
         </div>
         <div className="flex items-center gap-4">
           <span className="w-24 text-sm text-gray-500">Slug</span>
-          <span className="text-sm text-gray-800 font-mono">{membership.org.slug}</span>
+          <span className="text-sm text-gray-800 font-mono">{org.slug}</span>
+          <p className="text-xs text-gray-500">The slug never changes.</p>
         </div>
         <div className="flex items-center gap-4">
           <span className="w-24 text-sm text-gray-500">Your role</span>
-          <span className="text-sm text-gray-800">{membership.role}</span>
+          <span className="text-sm text-gray-800">{role}</span>
         </div>
       </div>
-      <p className="mt-6 text-xs text-gray-500">Organization settings coming on Day 11</p>
+      {!isOwner && (
+        <p className="mt-4 text-xs text-gray-500">Only owners can edit the organization name.</p>
+      )}
     </div>
   );
 }

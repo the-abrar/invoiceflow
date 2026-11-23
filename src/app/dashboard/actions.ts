@@ -4,7 +4,7 @@ import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { createOrgSchema, type CreateOrgInput } from "@/lib/validators";
 import { generateUniqueSlug } from "@/lib/slug";
-import { getOrgMembership } from "@/lib/tenant";
+import { resolveOrgAccess } from "@/lib/tenant";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
@@ -93,8 +93,8 @@ export async function switchOrgAction(slug: string): Promise<void> {
     return;
   }
 
-  const membership = await getOrgMembership(session.user.id, slug);
-  if (!membership) {
+  const access = await resolveOrgAccess(session.user.id, slug, "MEMBER");
+  if (!access.ok) {
     return; // not a member, do nothing
   }
 
