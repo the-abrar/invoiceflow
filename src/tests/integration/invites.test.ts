@@ -191,7 +191,7 @@ describe("team invite flow (Neon test branch)", () => {
     cleanupInvites.push(row!.id);
   });
 
-  it("case 4: inviting an existing member is rejected; same email twice leaves exactly ONE pending", async () => {
+  it("case 4: inviting an existing member is rejected; same email twice leaves exactly ONE pending", { timeout: 15000 }, async () => {
     setSession(ownerA);
 
     // Invite an email that is already a member -> rejected.
@@ -329,7 +329,7 @@ describe("team invite flow (Neon test branch)", () => {
     expect(byHash).toBeNull();
   });
 
-  it("case 8: accept happy path - matching email (different case) accepts, Membership created, redirect to org slug", async () => {
+  it("case 8: accept happy path - matching email (different case) accepts, Membership created, redirect to org slug", { timeout: 15000 }, async () => {
     setSession(ownerA);
     const email = mkEmail("accept-happy");
     const formData = new FormData();
@@ -587,7 +587,7 @@ describe("team invite flow (Neon test branch)", () => {
     expect(updated?.acceptedAt).not.toBeNull();
   });
 
-  it("case 13: accepting Org B's invite gains NO access to Org A", async () => {
+  it("case 13: accepting Org B's invite gains NO access to Org A", { timeout: 15000 }, async () => {
     setSession(ownerB);
     const email = mkEmail("org-b-cross");
     const formData = new FormData();
