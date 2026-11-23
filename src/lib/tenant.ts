@@ -18,7 +18,7 @@
 // Next.js imports so it can be unit-tested directly against the database.
 
 import { cache } from "react";
-import { auth } from "@/lib/auth";
+import { getSessionUser } from "@/lib/session";
 import { db } from "@/lib/db";
 import { PERMISSIONS, type Permission } from "@/lib/permissions";
 import { isValidSlugFormat } from "@/lib/slug";
@@ -142,12 +142,12 @@ export async function requireOrg(
   slug: string,
   minRole: "MEMBER" | "OWNER" = "MEMBER"
 ): Promise<OrgAccessSuccess> {
-  const session = await auth();
-  if (!session?.user) {
-    redirect("/login");
+  const sessionState = await getSessionUser();
+  if (sessionState.kind !== "authenticated") {
+    redirect("/api/auth/clear-session");
   }
 
-  const access = await cachedResolveOrgAccess(session.user.id, slug, minRole);
+  const access = await cachedResolveOrgAccess(sessionState.user.id, slug, minRole);
   if (!access.ok) {
     if (access.reason === "not_member") {
       notFound();
@@ -182,13 +182,13 @@ export async function requireOrgAction(
   slug: string,
   permission: Permission
 ): Promise<OrgActionResult> {
-  const session = await auth();
-  if (!session?.user) {
+  const sessionState = await getSessionUser();
+  if (sessionState.kind !== "authenticated") {
     return { ok: false, error: "UNAUTHENTICATED" };
   }
 
   const minRole = PERMISSIONS[permission];
-  const access = await resolveOrgAccess(session.user.id, slug, minRole);
+  const access = await resolveOrgAccess(sessionState.user.id, slug, minRole);
   if (!access.ok) {
     return {
       ok: false,

@@ -1,6 +1,6 @@
 "use server";
 
-import { auth } from "@/lib/auth";
+import { getSessionUser } from "@/lib/session";
 import { db } from "@/lib/db";
 import { createOrgSchema, type CreateOrgInput } from "@/lib/validators";
 import { generateUniqueSlug } from "@/lib/slug";
@@ -23,18 +23,36 @@ async function setLastOrgCookie(slug: string): Promise<void> {
   });
 }
 
-type ActionState = {
+export type ActionState = {
   fieldErrors?: Record<string, string[]>;
   message?: string;
 }
 
+function isPrismaErrorCode(error: unknown, code: string): boolean {
+  return (
+    error != null &&
+    typeof error === "object" &&
+    "code" in error &&
+    (error as Record<string, unknown>).code === code
+  );
+}
+
+/**
+ * Creates an organization + OWNER membership in a single transaction.
+ *
+ * Security: the user id comes from `getSessionUser()` (the session + DB user
+ * row), never from form data. If the session is stale (JWT valid but the User
+ * row was deleted) we return a friendly error instead of letting Prisma throw
+ * a P2003 foreign-key error. A P2003 inside the transaction is also caught and
+ * reported the same way; the transaction rolls back so nothing is created.
+ */
 export async function createOrgAction(
   prevState: ActionState | undefined,
   formData: FormData
 ): Promise<ActionState> {
-  const session = await auth();
-  if (!session?.user) {
-    redirect("/login");
+  const sessionState = await getSessionUser();
+  if (sessionState.kind !== "authenticated") {
+    return { message: "Your session expired, please log in again." };
   }
 
   const raw = { name: formData.get("name") as string };
@@ -66,7 +84,7 @@ export async function createOrgAction(
           data: { name, slug: candidate, defaultCurrency: "GBP", plan: "FREE" },
         });
         await tx.membership.create({
-          data: { userId: session.user.id, orgId: created.id, role: "OWNER" },
+          data: { userId: sessionState.user.id, orgId: created.id, role: "OWNER" },
         });
         return created;
       });
@@ -74,6 +92,9 @@ export async function createOrgAction(
       slug = org.slug;
       break;
     } catch (error) {
+      if (isPrismaErrorCode(error, "P2003")) {
+        return { message: "Your session expired, please log in again." };
+      }
       lastError = error as Error;
     }
   }
@@ -88,12 +109,12 @@ export async function createOrgAction(
 }
 
 export async function switchOrgAction(slug: string): Promise<void> {
-  const session = await auth();
-  if (!session?.user) {
-    return;
+  const sessionState = await getSessionUser();
+  if (sessionState.kind !== "authenticated") {
+    return; // not logged in or stale session: do nothing
   }
 
-  const access = await resolveOrgAccess(session.user.id, slug, "MEMBER");
+  const access = await resolveOrgAccess(sessionState.user.id, slug, "MEMBER");
   if (!access.ok) {
     return; // not a member, do nothing
   }

@@ -1,48 +1,35 @@
-"use client";
+import { getSessionUser } from "@/lib/session";
+import { redirect } from "next/navigation";
+import { logoutAction } from "@/app/(auth)/actions";
+import { NewOrgForm } from "./new-org-form";
 
-import { useActionState } from "react";
-import { createOrgAction } from "@/app/dashboard/actions";
-import { FormField } from "@/components/FormField";
-import { SubmitButton } from "@/components/SubmitButton";
-import Link from "next/link";
-
-export default function NewOrgPage() {
-  const [state, formAction, isPending] = useActionState(createOrgAction, {
-    fieldErrors: undefined,
-    message: undefined,
-  });
+export default async function NewOrgPage() {
+  const sessionState = await getSessionUser();
+  if (sessionState.kind === "stale") {
+    redirect("/api/auth/clear-session");
+  }
+  if (sessionState.kind === "unauthenticated") {
+    redirect("/login");
+  }
 
   return (
     <div className="min-h-screen bg-gray-50 p-4">
-      <div className="max-w-md mx-auto bg-white p-8 rounded-lg shadow-md">
-        <h1 className="text-2xl font-bold text-gray-800 mb-8">Create your organization</h1>
-
-        {state.message && (
-          <div className="mb-4 p-3 bg-red-50 border border-red-200 text-red-700 text-sm rounded">
-            {state.message}
+      <div className="max-w-md mx-auto">
+        <div className="flex items-center justify-between mb-6">
+          <div>
+            <h1 className="text-2xl font-bold text-gray-800 mb-1">
+              Create your organization
+            </h1>
+            <p className="text-sm text-gray-500">{sessionState.user.email}</p>
           </div>
-        )}
+          <form action={logoutAction} className="inline">
+            <button type="submit" className="text-sm text-red-600 hover:bg-red-50 rounded-md px-3 py-2">
+              Log out
+            </button>
+          </form>
+        </div>
 
-        <form action={formAction} className="space-y-4">
-          <FormField
-            id="name"
-            label="Organization name"
-            type="text"
-            autoComplete="organization"
-            placeholder="Acme Ltd"
-            error={state.fieldErrors?.name}
-            required
-          />
-
-          <SubmitButton loading={isPending}>Create organization</SubmitButton>
-        </form>
-
-        <p className="mt-6 text-center text-sm text-gray-600">
-          Already have an organization?{" "}
-          <Link href="/dashboard" className="text-blue-600 hover:text-blue-500 font-medium">
-            Go to dashboard
-          </Link>
-        </p>
+        <NewOrgForm />
       </div>
     </div>
   );

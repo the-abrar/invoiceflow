@@ -1,16 +1,18 @@
-import { auth } from "@/lib/auth";
+import { getSessionUser } from "@/lib/session";
 import { getUserOrgs } from "@/lib/tenant";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 
 export default async function DashboardPage() {
-  const session = await auth();
-
-  if (!session?.user) {
+  const sessionState = await getSessionUser();
+  if (sessionState.kind === "stale") {
+    redirect("/api/auth/clear-session");
+  }
+  if (sessionState.kind === "unauthenticated") {
     redirect("/login");
   }
 
-  const orgs = await getUserOrgs(session.user.id);
+  const orgs = await getUserOrgs(sessionState.user.id);
 
   if (orgs.length === 0) {
     redirect("/dashboard/new");

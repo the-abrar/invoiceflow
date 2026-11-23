@@ -70,6 +70,20 @@ export default async function OrgLayout({ children, params }: LayoutProps) {
           ))}
         </div>
 
+        <div className="hidden md:flex items-center gap-3 ml-auto">
+          <span className="text-xs text-gray-500">
+            {session?.user.name ?? ""} ({session?.user.email ?? ""})
+          </span>
+          <form action={logoutAction} className="inline">
+            <button
+              type="submit"
+              className="text-sm text-red-600 hover:bg-red-50 rounded-md px-3 py-2 transition-colors"
+            >
+              Log out
+            </button>
+          </form>
+        </div>
+
         <div className="md:hidden flex items-center gap-2 mt-3 md:mt-0">
           <form action={logoutAction} className="inline">
             <button type="submit" className="px-3 py-2 text-sm text-red-600 hover:bg-red-50 rounded-md">
