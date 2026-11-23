@@ -1,6 +1,5 @@
-import { auth } from "@/lib/auth";
-import { notFound } from "next/navigation";
-import { getOrgMembership } from "@/lib/tenant";
+import { requireOrgPage } from "@/lib/tenant";
+import Forbidden from "@/components/Forbidden";
 
 interface PageProps {
   params: Promise<{ orgSlug: string }>;
@@ -8,16 +7,12 @@ interface PageProps {
 
 export default async function OverviewPage({ params }: PageProps) {
   const { orgSlug } = await params;
-  const session = await auth();
-
-  if (!session?.user) {
-    return null;
+  const guard = await requireOrgPage(orgSlug);
+  if (!guard.ok) {
+    return <Forbidden orgSlug={guard.orgSlug} />;
   }
 
-  const membership = await getOrgMembership(session.user.id, orgSlug);
-  if (!membership) {
-    notFound();
-  }
+  const { org, role } = guard.ctx;
 
   return (
     <>
@@ -25,13 +20,13 @@ export default async function OverviewPage({ params }: PageProps) {
         <div>
           <h1 className="text-xl font-bold text-gray-800">Overview</h1>
           <p className="text-sm text-gray-500">
-            Organization: <span className="font-medium">{membership.org.name}</span>
+            Organization: <span className="font-medium">{org.name}</span>
           </p>
         </div>
         <div className={`px-4 py-2 rounded-md text-xs font-medium uppercase tracking-wider ${
-          membership.role === "OWNER" ? "bg-blue-100 text-blue-700" : "bg-gray-100 text-gray-700"
+          role === "OWNER" ? "bg-blue-100 text-blue-700" : "bg-gray-100 text-gray-700"
         }`}>
-          role: {membership.role}
+          role: {role}
         </div>
       </div>
 

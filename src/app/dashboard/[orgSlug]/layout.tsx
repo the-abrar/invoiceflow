@@ -1,6 +1,6 @@
 import { auth } from "@/lib/auth";
-import { getOrgMembership, getUserOrgs } from "@/lib/tenant";
-import { notFound } from "next/navigation";
+import { requireOrgPage, getUserOrgs } from "@/lib/tenant";
+import Forbidden from "@/components/Forbidden";
 import Link from "next/link";
 import WorkspaceSwitcher from "@/components/WorkspaceSwitcher";
 import { logoutAction } from "@/app/(auth)/actions";
@@ -12,26 +12,30 @@ interface LayoutProps {
 
 export default async function OrgLayout({ children, params }: LayoutProps) {
   const { orgSlug } = await params;
+
+  // Every page guards itself too (layouts don't re-run on client navigation).
+  // The layout still runs the guard to know the role for the shell UI.
+  const guard = await requireOrgPage(orgSlug);
+  if (!guard.ok) {
+    return <Forbidden orgSlug={guard.orgSlug} />;
+  }
+
+  const { role, org, userId } = guard.ctx;
   const session = await auth();
 
-  if (!session?.user) {
-    return null;
-  }
-
-  const membership = await getOrgMembership(session.user.id, orgSlug);
-  if (!membership) {
-    notFound();
-  }
-
-  const orgs = await getUserOrgs(session.user.id);
+  const orgs = await getUserOrgs(userId);
 
   const navLinks = [
     { name: "Overview", href: `/dashboard/${orgSlug}` },
     { name: "Invoices", href: `/dashboard/${orgSlug}/invoices` },
     { name: "Clients", href: `/dashboard/${orgSlug}/clients` },
     { name: "Team", href: `/dashboard/${orgSlug}/team` },
-    { name: "Billing", href: `/dashboard/${orgSlug}/billing` },
-    { name: "Settings", href: `/dashboard/${orgSlug}/settings` },
+    ...(role === "OWNER"
+      ? [
+          { name: "Billing", href: `/dashboard/${orgSlug}/billing` },
+          { name: "Settings", href: `/dashboard/${orgSlug}/settings` },
+        ]
+      : []),
   ];
 
   return (
@@ -40,14 +44,14 @@ export default async function OrgLayout({ children, params }: LayoutProps) {
         <div className="flex items-center gap-3 mb-3 md:mb-0">
           <div className="flex items-center gap-2">
             <div className="w-8 h-8 rounded-full bg-blue-100 flex items-center justify-center text-blue-700 font-medium text-sm">
-              {membership.org.name.charAt(0).toUpperCase()}
+              {org.name.charAt(0).toUpperCase()}
             </div>
             <div>
-              <div className="font-semibold text-gray-800 text-sm">{membership.org.name}</div>
-              <div className="text-xs text-gray-500">{membership.org.slug}</div>
+              <div className="font-semibold text-gray-800 text-sm">{org.name}</div>
+              <div className="text-xs text-gray-500">{org.slug}</div>
             </div>
           </div>
-          <WorkspaceSwitcher orgs={orgs} currentSlug={membership.org.slug} />
+          <WorkspaceSwitcher orgs={orgs} currentSlug={org.slug} />
         </div>
 
         <div className="hidden md:flex items-center gap-1">
@@ -76,7 +80,7 @@ export default async function OrgLayout({ children, params }: LayoutProps) {
 
         <div className="md:hidden ml-auto mt-3 md:mt-0">
           <span className="text-xs text-gray-500">
-            {session.user.name} ({session.user.email})
+            {session?.user.name ?? ""} ({session?.user.email ?? ""})
           </span>
         </div>
       </nav>

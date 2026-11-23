@@ -6,6 +6,9 @@ export function FormField({
   required = true,
   autoComplete,
   placeholder,
+  value,
+  onChange,
+  disabled,
 }: {
   id: string;
   label: string;
@@ -14,6 +17,9 @@ export function FormField({
   required?: boolean;
   autoComplete?: string;
   placeholder?: string;
+  value?: string;
+  onChange?: (event: React.ChangeEvent<HTMLInputElement>) => void;
+  disabled?: boolean;
 }) {
   const errorMessages = Array.isArray(error) ? error : error ? [error] : [];
   return (
@@ -28,6 +34,9 @@ export function FormField({
         placeholder={placeholder}
         required={required}
         autoComplete={autoComplete}
+        value={value}
+        onChange={onChange}
+        disabled={disabled}
         className={`w-full px-3 py-2 border rounded-md ${
           errorMessages.length > 0 ? "border-red-500 focus:ring-red-500" : "border-gray-300 focus:ring-blue-500"
         } focus:outline-none focus:ring-1 transition-colors`}
