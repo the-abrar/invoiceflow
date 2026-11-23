@@ -2,7 +2,6 @@
 
 import { signIn, signOut } from "@/lib/auth";
 import { AuthError } from "next-auth";
-import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
 import { registerSchema, loginSchema, type RegisterInput, type LoginInput } from "@/lib/validators";
 import bcrypt from "bcryptjs";
