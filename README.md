@@ -52,6 +52,36 @@ Built with Auth.js v5 (`next-auth@beta`) using the Credentials provider and JWT 
 
 Rate limiting, email verification, and password reset are out of scope for the MVP.
 
+## Multi-tenancy
+
+Every tenant-owned table (`Organization`, `Membership`, `Client`, `Invoice`, `InvoiceItem`, `Invitation`) MUST have `orgId`, and every query MUST be filtered by `{ orgId }`.
+
+### Organization creation flow
+
+1. User registers and lands on `/dashboard/new` (no orgs yet)
+2. User submits organization name via Zod-validated form
+3. Slug is auto-generated server-side from the name (lowercased, diacritics stripped, non-alphanumerics replaced with `-`, max 40 chars, reserved slugs avoided)
+4. Organization + OWNER Membership are created in a single Prisma transaction
+5. User is redirected to `/dashboard/<slug>`
+
+### Slug rules
+
+- Format: `^[a-z0-9]+(?:-[a-z0-9]+)*$`
+- Reserved slugs: `new`, `api`, `login`, `register`, `logout`, `dashboard`, `invoice`, `invoices`, `clients`, `team`, `billing`, `settings`, `admin`, `app`, `www`, `auth`, `static`, `_next`, `public`, `help`, `support`
+- Reserved or taken slugs get a random 4-char alphanumeric suffix appended (retry up to 5 times)
+
+### Membership check
+
+Every `/dashboard/[orgSlug]/**` page load verifies membership using `userId + slug`. Non-members get `404` (not `403`, so org existence is not revealed). The layout loads `getOrgMembership(userId, slug)` and calls `notFound()` if it returns `null`.
+
+### Last-used-org cookie
+
+- Name: `last_org`, httpOnly, SameSite=Lax, secure in production, path `/`, 30 days
+- Stores only the slug; never trusted — always re-verified against Membership before use
+- `/dashboard` redirects to the last-used org if the user is a member, otherwise to the first org
+
+Full `requireOrg(slug, minRole)` with RBAC (OWNER/MEMBER) and cross-tenant isolation tests come on Day 4.
+
 
 ## Architecture diagram
 
@@ -169,11 +199,11 @@ Open http://localhost:5555 and confirm all 7 tables exist: `User`, `Organization
 |---|---|---|
 | 1 | Project setup, Prisma schema, Neon DB, landing page, health API | Done |
 | 2 | Auth.js register/login with Zod validation | Done |
-| 3 | Invoice + client CRUD, public invoice view | |
+| 3 | Create Organization, /dashboard/[orgSlug] routing, workspace switcher | Done |
 | 4 | Multi-tenancy guard `requireOrg(slug)`, team/membership management | |
 | 5 | Stripe checkout, customer portal, webhooks | |
 | 6 | Resend email (invoices, receipts) | |
-| 7 | Recharts dashboard analytics | |
+| 7 | Invoice + client CRUD, public invoice view | |
 | 8 | @react-pdf/renderer invoice PDF generation | |
 | 9 | Invoice status transitions (SENT → PAID → OVERDUE) | |
 | 10 | Invoice emailing via Resend | |
