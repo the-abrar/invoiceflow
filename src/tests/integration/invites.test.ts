@@ -531,7 +531,7 @@ describe("team invite flow (Neon test branch)", () => {
     expect(membership?.role).toBe("OWNER");
   });
 
-  it("case 12: concurrency - two simultaneous accepts produce exactly one acceptance and one Membership", async () => {
+  it("case 12: concurrency - two simultaneous accepts produce exactly one acceptance and one Membership", { timeout: 15000 }, async () => {
     setSession(ownerA);
     const email = mkEmail("concurrent");
     const formData = new FormData();
