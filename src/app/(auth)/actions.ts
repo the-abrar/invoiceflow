@@ -1,10 +1,12 @@
 "use server";
 
+import { headers } from "next/headers";
 import { signIn, signOut } from "@/lib/auth";
 import { AuthError } from "next-auth";
 import { db } from "@/lib/db";
 import { registerSchema, loginSchema, type RegisterInput, type LoginInput } from "@/lib/validators";
 import bcrypt from "bcryptjs";
+import { rateLimit, rateLimitKey } from "@/lib/rate-limiter";
 
 type ActionState = {
   fieldErrors?: Record<string, string[]>;
@@ -18,12 +20,21 @@ function isSafeCallbackUrl(url: string | null): boolean {
 }
 
 export async function registerAction(prevState: ActionState | undefined, formData: FormData): Promise<ActionState> {
+  const headerList = await headers();
+  const ip = headerList.get("x-forwarded-for")?.split(",")[0]?.trim() ?? headerList.get("x-real-ip") ?? null;
+
   const raw = {
     name: formData.get("name") as string,
     email: formData.get("email") as string,
     password: formData.get("password") as string,
     confirmPassword: formData.get("confirmPassword") as string,
   };
+
+  const rateLimitEmail = (raw.email ?? "").toLowerCase().trim();
+  const { allowed } = rateLimit(rateLimitKey(ip, rateLimitEmail));
+  if (!allowed) {
+    return { message: `Too many attempts, try again later.` };
+  }
 
   const parsed = registerSchema.safeParse(raw);
   if (!parsed.success) {
@@ -66,10 +77,19 @@ export async function registerAction(prevState: ActionState | undefined, formDat
 }
 
 export async function loginAction(prevState: ActionState | undefined, formData: FormData): Promise<ActionState> {
+  const headerList = await headers();
+  const ip = headerList.get("x-forwarded-for")?.split(",")[0]?.trim() ?? headerList.get("x-real-ip") ?? null;
+
   const raw = {
     email: formData.get("email") as string,
     password: formData.get("password") as string,
   };
+
+  const rateLimitEmail = (raw.email ?? "").toLowerCase().trim();
+  const { allowed } = rateLimit(rateLimitKey(ip, rateLimitEmail));
+  if (!allowed) {
+    return { message: "Too many attempts, try again later." };
+  }
 
   const parsed = loginSchema.safeParse(raw);
   if (!parsed.success) {

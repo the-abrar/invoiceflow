@@ -10,6 +10,11 @@ import CredentialsProvider from "next-auth/providers/credentials";
 import { loginSchema, type LoginInput } from "@/lib/validators";
 import { authConfig } from "./auth.config";
 
+// Env validation is available via getEnv() from "@/lib/env". Call it at app
+// startup if you want to fail fast on missing required server env vars.
+// It is intentionally NOT called here at module level to avoid breaking
+// Next.js build when env vars are not yet available.
+
 // Dummy hash used for timing-attack protection when the user does not exist.
 // This ensures bcrypt.compare runs in both branches (user found / not found).
 const DUMMY_HASH = "$2a$12$invalidhashfortimingattackprotection000000000000";
@@ -23,7 +28,7 @@ export const authOptions: NextAuthConfig = {
         email: { label: "Email", type: "email" },
         password: { label: "Password", type: "password" },
       },
-      async authorize(credentials: Record<string, unknown> | undefined, _request: Request) {
+      async authorize(credentials: Record<string, unknown> | undefined) {
         if (!credentials) {
           return null;
         }
