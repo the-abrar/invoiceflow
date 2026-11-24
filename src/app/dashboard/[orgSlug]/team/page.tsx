@@ -12,6 +12,11 @@ interface PageProps {
   params: Promise<{ orgSlug: string }>;
 }
 
+export async function generateMetadata({ params }: PageProps): Promise<import("next").Metadata> {
+  const { orgSlug } = await params;
+  return { title: `Team - ${orgSlug} - InvoiceFlow` };
+}
+
 interface Member {
   id: string;
   name: string;

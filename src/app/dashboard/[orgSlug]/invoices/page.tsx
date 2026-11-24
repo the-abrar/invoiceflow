@@ -9,6 +9,11 @@ interface PageProps {
   params: Promise<{ orgSlug: string }>;
 }
 
+export async function generateMetadata({ params }: PageProps): Promise<import("next").Metadata> {
+  const { orgSlug } = await params;
+  return { title: `Invoices - ${orgSlug} - InvoiceFlow` };
+}
+
 export default async function InvoicesPage({ params }: PageProps) {
   const { orgSlug } = await params;
   const guard = await requireOrgPage(orgSlug);
