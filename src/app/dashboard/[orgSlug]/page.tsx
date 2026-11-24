@@ -8,6 +8,11 @@ interface PageProps {
   params: Promise<{ orgSlug: string }>;
 }
 
+export async function generateMetadata({ params }: PageProps): Promise<import("next").Metadata> {
+  const { orgSlug } = await params;
+  return { title: `Overview - ${orgSlug} - InvoiceFlow` };
+}
+
 export default async function OverviewPage({ params }: PageProps) {
   const { orgSlug } = await params;
   const guard = await requireOrgPage(orgSlug);
@@ -52,7 +57,7 @@ export default async function OverviewPage({ params }: PageProps) {
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
         <StatCard label="Members" value={memberCount} hint="Team members in this org" />
         <StatCard label="Pending invites" value={pendingCount} hint="AcceptedAt null, not expired" />
-        <StatCard label="Clients" value={clientCount} hint="Coming Day 6" />
+        <StatCard label="Clients" value={clientCount} hint="Clients in this organization" />
         <StatCard label="Invoices" value={invoiceCount} hint="Coming Day 7" />
       </div>
 
@@ -90,12 +95,19 @@ export default async function OverviewPage({ params }: PageProps) {
               <span className="ml-auto text-xs text-gray-400">Owner only</span>
             </li>
           )}
-          <li className="flex items-center gap-3 opacity-60">
-            <svg className="w-5 h-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+          <li className="flex items-center gap-3">
+            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
             </svg>
-            <span className="text-sm text-gray-400">Add your first client</span>
-            <span className="ml-auto text-xs text-gray-400">Coming Day 6</span>
+            <a
+              href={`/dashboard/${orgSlug}/clients/new`}
+              className={`text-sm ${clientCount > 0 ? "text-blue-600 hover:underline" : "text-gray-400"}`}
+            >
+              Add your first client
+            </a>
+            <span className="ml-auto text-xs text-gray-400">
+              {clientCount > 0 ? "Done" : "Not started"}
+            </span>
           </li>
           <li className="flex items-center gap-3 opacity-60">
             <svg className="w-5 h-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">

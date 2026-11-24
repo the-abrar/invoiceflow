@@ -7,6 +7,7 @@ export function FormField({
   autoComplete,
   placeholder,
   value,
+  defaultValue,
   onChange,
   disabled,
 }: {
@@ -18,6 +19,7 @@ export function FormField({
   autoComplete?: string;
   placeholder?: string;
   value?: string;
+  defaultValue?: string;
   onChange?: (event: React.ChangeEvent<HTMLInputElement>) => void;
   disabled?: boolean;
 }) {
@@ -35,6 +37,7 @@ export function FormField({
         required={required}
         autoComplete={autoComplete}
         value={value}
+        defaultValue={defaultValue}
         onChange={onChange}
         disabled={disabled}
         className={`w-full px-3 py-2 border rounded-md ${

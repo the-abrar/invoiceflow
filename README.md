@@ -7,7 +7,8 @@ Multi-tenant B2B Invoice SaaS — Day 1 of a 15-day build.
 - Next.js 15 (App Router) + TypeScript + Tailwind CSS
 - Prisma + PostgreSQL (Neon free tier)
 - Auth.js (next-auth@beta) — Done
-- Stripe (test mode) — Day 6
+- Clients CRUD — Day 6
+- Stripe (test mode) — Day 7
 - Resend — Day 5
 - Zod — Day 2
 - Recharts — Day 7
@@ -102,7 +103,7 @@ Raw `db` (from `src/lib/db.ts`) is only used for auth, organization creation, an
 | Permission | Minimum role |
 |---|---|
 | `invoice:read`, `invoice:write`, `client:read`, `client:write`, `team:read` | MEMBER |
-| `org:update`, `org:delete`, `team:invite`, `team:remove`, `team:change-role`, `billing:manage` | OWNER |
+| `org:update`, `org:delete`, `team:invite`, `team:remove`, `team:change-role`, `billing:manage`, `client:delete` | OWNER |
 
 ### 404 vs 403 policy
 
@@ -140,6 +141,19 @@ Integration tests (`src/tests/integration/isolation.test.ts`, 12 cases) run agai
 24. Concurrency: two simultaneous `acceptInviteAction` calls for the same invite produce exactly one acceptance and exactly one `Membership`, no unhandled error.
 25. A user accepting an invite for Org B gains NO access to Org A (`resolveOrgAccess` still returns `not_member`).
 26. Email sender failure: invitation is still created, result contains `emailSent: false` with the one-time link.
+
+### Clients (Day 6)
+
+27. `createClientAction` (with `@/lib/auth` and `next/cache` mocked): OWNER and MEMBER can create a client; the row's `orgId` comes from the guard; a forged hidden `orgId` field is ignored.
+28. Non-member gets `NOT_FOUND`, unauthenticated gets `UNAUTHENTICATED`, nothing is created.
+29. List/search/pagination through `tenantDb(orgA.id)` returns only Org A's clients; searching for a name that exists only in Org B returns 0.
+30. Search is case-insensitive and matches name or email; pagination math (page 2, clamp page 999) is correct.
+31. `updateClientAction` ignores a forged `id`/`orgId`; an Org A member updating Org B's client gets `NOT_FOUND` and Org B's row is unchanged (verified via raw `db`).
+32. `deleteClientAction`: MEMBER gets `FORBIDDEN` and the row stays; OWNER deletes; Org A's OWNER deleting Org B's client gets `NOT_FOUND` and the row stays.
+33. Deleting a client that has invoices returns `HAS_INVOICES` with the right count and the row stays (raw `db` used to seed invoices).
+34. Duplicate email in the same org returns the non-blocking warning unless `confirmDuplicate=true`; the same email in a different org gives no warning.
+35. `getClientForOrg(ctx, id)` returns null for another org's client id.
+36. Overview `clients` count is tenant-scoped after creating clients in both orgs.
 
 ### Invitations (Day 5)
 
@@ -242,6 +256,15 @@ Vercel: `AUTH_URL` must be set to your live production URL (e.g. `https://invoic
 
 `src/lib/tenant-db.ts` top-of-file comment lists "public invite acceptance" as an allowed exception for raw `db`, since looking up an invitation by token is inherently cross-tenant.
 
+#### Clients (Day 6)
+
+**Fields.** `Client` has `id`, `orgId`, `name`, `email`, optional `phone`, `vatNumber`, `address`, `notes`, plus `createdAt`/`updatedAt`. Email is not unique (two orgs may reuse it); a duplicate email within the same org is a non-blocking warning that can be overridden with `confirmDuplicate`.
+
+**Search / pagination.** `/dashboard/[orgSlug]/clients` supports `?q=` (case-insensitive match on name or email, max 100 chars), `?page=` (default 1, clamped to the valid range, 10 per page), and `?sort=name|created` with `?dir=asc|desc` (whitelisted). Table columns: Name, Email, Phone, Invoices count, Created, Actions. Empty states cover "no clients yet" and "no results".
+
+**Delete policy.** Only an OWNER can delete a client (`client:delete`). A client that has invoices cannot be deleted and returns a friendly `HAS_INVOICES` error ("This client has N invoices. Delete or reassign them first."); Prisma `P2003` is caught as the same error for race safety.
+
+**Permissions.** `client:read` (MEMBER), `client:write` (MEMBER), `client:delete` (OWNER). Every page and server action calls the guard itself; all queries go through `tenantDb(ctx.org.id)`. Another org's client id returns `notFound()`/`NOT_FOUND`.
 
 ### Running tests
 
@@ -387,8 +410,8 @@ Open http://localhost:5555 and confirm all 7 tables exist: `User`, `Organization
 | 3 | Create Organization, /dashboard/[orgSlug] routing, workspace switcher | Done |
 | 4 | Multi-tenancy guard `requireOrg(slug)`, team/membership management | Done |
 | 5 | Team invite flow (create, token, email via Resend, accept, pending management) | Done |
-| 6 | Stripe checkout, customer portal, webhooks | |
-| 7 | Invoice + client CRUD, public invoice view | |
+| 6 | Clients CRUD (list, search, pagination, create, edit, delete) | Done |
+| 7 | Invoices + line items + Stripe checkout, customer portal, webhooks | |
 | 8 | @react-pdf/renderer invoice PDF generation | |
 | 9 | Invoice status transitions (SENT → PAID → OVERDUE) | |
 | 10 | Invoice emailing via Resend | |
