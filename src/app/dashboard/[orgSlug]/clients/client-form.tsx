@@ -2,15 +2,18 @@
 
 // src/app/dashboard/[orgSlug]/clients/client-form.tsx
 // Shared create/edit client form. Uses useActionState; inputs are uncontrolled
-// (defaultValue) so typed values survive re-renders. The parent controls the
-// React key to force a remount (fresh values) after a successful update.
-
+// (defaultValue) so typed values survive re-renders. The server action is
+// imported directly into this client component and bound with only serializable
+// props (orgSlug / clientId), so no function closure crosses the server/client
+// boundary.
 import { useActionState } from "react";
 import { FormField, SubmitButton } from "@/components/FormField";
-import type { ClientActionState } from "./actions";
+import { createClientAction, updateClientAction } from "./actions";
 
 interface ClientFormProps {
   mode: "create" | "edit";
+  orgSlug: string;
+  clientId?: string;
   client?: {
     id: string;
     name: string;
@@ -20,14 +23,18 @@ interface ClientFormProps {
     address: string | null;
     notes: string | null;
   } | null;
-  action: (prevState: ClientActionState | null, formData: FormData) => Promise<ClientActionState>;
 }
 
-export function ClientForm({ mode, client, action }: ClientFormProps) {
-  const [state, formAction, isPending] = useActionState(action, null);
+export function ClientForm({ mode, orgSlug, clientId, client }: ClientFormProps) {
+  const serverAction =
+    mode === "create"
+      ? createClientAction.bind(null, orgSlug)
+      : updateClientAction.bind(null, orgSlug, clientId!);
+
+  const [state, formAction, isPending] = useActionState(serverAction, null);
 
   return (
-    <form action={formAction} className="space-y-4 bg-white p-6 rounded-lg border border-gray-100 shadow-sm max-w-2xl">
+    <form action={formAction} className="space-y-4 bg-white p-6 rounded-lg border border-gray-100 shadow-sm">
       <h2 className="text-lg font-bold text-gray-800">{mode === "create" ? "New client" : "Edit client"}</h2>
 
       {mode === "create" && state?.duplicateEmail && (

@@ -3,7 +3,6 @@ import { requireOrgPage } from "@/lib/tenant";
 import { getClientForOrg } from "@/app/dashboard/[orgSlug]/clients/loader";
 import { ClientForm } from "@/app/dashboard/[orgSlug]/clients/client-form";
 import { ClientDeleteTrigger } from "@/app/dashboard/[orgSlug]/clients/client-delete-dialog";
-import { updateClientAction, type ClientActionState } from "@/app/dashboard/[orgSlug]/clients/actions";
 import Forbidden from "@/components/Forbidden";
 import { PageHeader } from "@/components/PageHeader";
 import Link from "next/link";
@@ -31,9 +30,6 @@ export default async function ClientDetailPage({ params }: PageProps) {
 
   const isOwner = guard.ctx.role === "OWNER";
   const formKey = `edit-client-form-${client.id}-${client.updatedAt.getTime()}`;
-
-  const action = (_prevState: ClientActionState | null, formData: FormData) =>
-    updateClientAction(orgSlug, clientId, _prevState, formData);
 
   return (
     <div className="bg-slate-50 min-h-screen">
@@ -69,7 +65,7 @@ export default async function ClientDetailPage({ params }: PageProps) {
           </dl>
         </div>
 
-        <ClientForm key={formKey} mode="edit" client={client} action={action} />
+        <ClientForm key={formKey} mode="edit" orgSlug={orgSlug} clientId={clientId} client={client} />
 
         {isOwner && (
           <div className="mt-6 bg-white p-6 rounded-lg border border-gray-100 shadow-sm">
