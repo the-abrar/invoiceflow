@@ -1,0 +1,109 @@
+"use client";
+
+// src/app/dashboard/[orgSlug]/clients/client-form.tsx
+// Shared create/edit client form. Uses useActionState; inputs are uncontrolled
+// (defaultValue) so typed values survive re-renders. The parent controls the
+// React key to force a remount (fresh values) after a successful update.
+
+import { useActionState } from "react";
+import { FormField, SubmitButton } from "@/components/FormField";
+import type { ClientActionState } from "./actions";
+
+interface ClientFormProps {
+  mode: "create" | "edit";
+  client?: {
+    id: string;
+    name: string;
+    email: string;
+    phone: string | null;
+    vatNumber: string | null;
+    address: string | null;
+    notes: string | null;
+  } | null;
+  action: (prevState: ClientActionState | null, formData: FormData) => Promise<ClientActionState>;
+}
+
+export function ClientForm({ mode, client, action }: ClientFormProps) {
+  const [state, formAction, isPending] = useActionState(action, null);
+
+  return (
+    <form action={formAction} className="space-y-4 bg-white p-6 rounded-lg border border-gray-100 shadow-sm max-w-2xl">
+      <h2 className="text-lg font-bold text-gray-800">{mode === "create" ? "New client" : "Edit client"}</h2>
+
+      {mode === "create" && state?.duplicateEmail && (
+        <div className="bg-amber-50 border border-amber-200 text-amber-800 rounded-md p-4">
+          <p className="text-sm font-medium">
+            A client with this email already exists in this organization.
+          </p>
+          <p className="text-sm mt-1">Create anyway to allow a duplicate email within this organization.</p>
+          <button
+            type="submit"
+            name="confirmDuplicate"
+            value="true"
+            disabled={isPending}
+            className="mt-3 inline-flex items-center gap-1 text-sm font-medium text-amber-700 underline underline-offset-4 hover:text-amber-900"
+          >
+            <span>Create anyway</span>
+            {isPending ? <span className="animate-spin">↻</span> : null}
+          </button>
+        </div>
+      )}
+
+      <FormField
+        id="name"
+        label="Client name"
+        defaultValue={client?.name ?? ""}
+        error={state?.fieldErrors?.name}
+        autoComplete="off"
+      />
+      <FormField
+        id="email"
+        label="Email"
+        type="email"
+        defaultValue={client?.email ?? ""}
+        error={state?.fieldErrors?.email}
+        autoComplete="email"
+      />
+      <FormField
+        id="phone"
+        label="Phone number"
+        defaultValue={client?.phone ?? ""}
+        error={state?.fieldErrors?.phone}
+        required={false}
+        autoComplete="tel"
+        placeholder="+44 20 7946 0958"
+      />
+      <FormField
+        id="vatNumber"
+        label="VAT number"
+        defaultValue={client?.vatNumber ?? ""}
+        error={state?.fieldErrors?.vatNumber}
+        required={false}
+        autoComplete="off"
+        placeholder="GB 123 4567 89"
+      />
+      <FormField
+        id="address"
+        label="Address"
+        defaultValue={client?.address ?? ""}
+        error={state?.fieldErrors?.address}
+        required={false}
+        autoComplete="off"
+      />
+      <FormField
+        id="notes"
+        label="Notes"
+        defaultValue={client?.notes ?? ""}
+        error={state?.fieldErrors?.notes}
+        required={false}
+        autoComplete="off"
+      />
+
+      <SubmitButton loading={isPending}>{mode === "create" ? "Create client" : "Update client"}</SubmitButton>
+
+      {state?.ok && state?.message && (
+        <p className="text-sm text-green-600">{state.message}</p>
+      )}
+    </form>
+  );
+}

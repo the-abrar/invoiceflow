@@ -17,6 +17,7 @@ export type Permission =
   | "invoice:write"
   | "client:read"
   | "client:write"
+  | "client:delete"
   | "team:read"
   | "org:update"
   | "org:delete"
@@ -32,6 +33,7 @@ export const PERMISSIONS: Readonly<Record<Permission, Role>> = {
   "invoice:write": "MEMBER",
   "client:read": "MEMBER",
   "client:write": "MEMBER",
+  "client:delete": "OWNER",
   "team:read": "MEMBER",
   "org:update": "OWNER",
   "org:delete": "OWNER",

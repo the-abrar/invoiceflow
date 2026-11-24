@@ -16,6 +16,7 @@ const ownerPermissions: Permission[] = [
   "team:remove",
   "team:change-role",
   "billing:manage",
+  "client:delete",
 ];
 
 describe("ROLE_RANK", () => {
