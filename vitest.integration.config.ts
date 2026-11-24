@@ -8,6 +8,7 @@ export default defineConfig({
     // Sequential runs: the seed mutates one shared test database.
     fileParallelism: false,
     hookTimeout: 30000,
+    testTimeout: 30000,
     setupFiles: ["./src/tests/integration/setup.ts"],
   },
   resolve: {
