@@ -16,6 +16,7 @@
     "typecheck": "tsc --noEmit",
     "dev:add-member": "tsx scripts/dev-add-member.ts",
     "dev:seed-clients": "tsx scripts/dev-seed-clients.ts",
+    "test:layout": "playwright test --config playwright.layout.config.ts",
     "postinstall": "prisma7 generate"
   },
   "dependencies": {
@@ -35,6 +36,7 @@
   },
   "devDependencies": {
     "@eslint/eslintrc": "^3",
+    "@playwright/test": "^1.65.1",
     "@prisma/prisma7": "^7.10.1",
     "@tailwindcss/postcss": "^4",
     "@types/bcryptjs": "^2.4.6",

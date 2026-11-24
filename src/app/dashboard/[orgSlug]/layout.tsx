@@ -113,8 +113,7 @@ export default async function OrgLayout({ children, params }: LayoutProps) {
         </div>
       </div>
 
-      {/* Desktop sidebar */}
-      <aside className="hidden lg:flex lg:flex-col lg:w-64 lg:fixed lg:inset-y-0 lg:bg-white lg:border-r lg:border-gray-200 lg:z-20">
+      <aside className="hidden lg:fixed lg:inset-y-0 lg:left-0 lg:flex lg:flex-col lg:w-64 lg:bg-white lg:border-r lg:border-gray-200 lg:z-20">
         <div className="p-4 border-b border-gray-200">
           <WorkspaceSwitcher orgs={orgs} currentSlug={org.slug} />
         </div>
@@ -154,8 +153,8 @@ export default async function OrgLayout({ children, params }: LayoutProps) {
         </div>
       </aside>
 
-      <main className="lg:pl-64 min-h-0">
-        <div className="w-full max-w-6xl px-4 sm:px-6 lg:px-8 py-8">
+      <main className="lg:pl-64 min-h-0 min-w-0">
+        <div className="w-full min-w-0 max-w-6xl px-4 sm:px-6 lg:px-8 py-8">
           {children}
         </div>
       </main>

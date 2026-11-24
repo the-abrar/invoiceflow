@@ -64,9 +64,9 @@ export default async function TeamPage({ params }: PageProps) {
   }));
 
   const pendingInvites = (await tenantDb(guard.ctx.org.id).invitation.findMany({
-    where: { acceptedAt: null },
-    select: { id: true, email: true, role: true, expiresAt: true },
-    orderBy: [{ createdAt: "asc" }],
+  where: { acceptedAt: null },
+  select: { id: true, email: true, role: true, expiresAt: true },
+  orderBy: [{ email: "asc" }],
   })) as PendingInvite[];
 
   return (
