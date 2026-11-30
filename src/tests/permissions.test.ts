@@ -4,6 +4,8 @@ import { ROLE_RANK, roleAtLeast, can, type Permission, PERMISSIONS } from "@/lib
 const memberPermissions: Permission[] = [
   "invoice:read",
   "invoice:write",
+  "invoice:send",
+  "invoice:mark-paid",
   "client:read",
   "client:write",
   "team:read",
@@ -18,6 +20,7 @@ const ownerPermissions: Permission[] = [
   "billing:manage",
   "client:delete",
   "invoice:delete",
+  "invoice:revert",
 ];
 
 describe("ROLE_RANK", () => {

@@ -14,7 +14,8 @@
 // (unknown) because Prisma 7's generated args types differ per model and per
 // operation; callers pass the normal Prisma args objects.
 //
-// Guarantees for tenant models (Client, Invoice, Invitation, Membership):
+// Guarantees for tenant models (Client, Invoice, Invitation, Membership,
+// InvoiceEvent):
 //   Reads  (findMany, findFirst, findFirstOrThrow, findUnique, findUniqueOrThrow,
 //           count, aggregate, groupBy):
 //     `orgId` is AND-ed into `where`. A conflicting caller-supplied `orgId`
@@ -126,6 +127,7 @@ type TxClient = {
   invitation: TenantModel;
   membership: TenantModel;
   invoiceItem: TenantModel;
+  invoiceEvent: TenantModel;
 };
 
 function tenantRepo(orgId: string, base: TenantModel) {
@@ -205,6 +207,7 @@ export interface TenantDb {
   invitation: ReturnType<typeof tenantRepo>;
   membership: ReturnType<typeof tenantRepo>;
   invoiceItem: ReturnType<typeof invoiceItemRepo>;
+  invoiceEvent: ReturnType<typeof tenantRepo>;
 }
 
 /**
@@ -226,5 +229,6 @@ export function tenantDb(orgId: string, tx?: unknown): TenantDb {
     invitation: tenantRepo(orgId, base.invitation),
     membership: tenantRepo(orgId, base.membership),
     invoiceItem: invoiceItemRepo(orgId, base.invoiceItem, base.invoice),
+    invoiceEvent: tenantRepo(orgId, base.invoiceEvent),
   };
 }

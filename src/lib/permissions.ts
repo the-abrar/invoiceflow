@@ -15,6 +15,9 @@ export function roleAtLeast(role: Role, min: Role): boolean {
 export type Permission =
   | "invoice:read"
   | "invoice:write"
+  | "invoice:send"
+  | "invoice:mark-paid"
+  | "invoice:revert"
   | "invoice:delete"
   | "client:read"
   | "client:write"
@@ -32,6 +35,9 @@ export type Permission =
 export const PERMISSIONS: Readonly<Record<Permission, Role>> = {
   "invoice:read": "MEMBER",
   "invoice:write": "MEMBER",
+  "invoice:send": "MEMBER",
+  "invoice:mark-paid": "MEMBER",
+  "invoice:revert": "OWNER",
   "invoice:delete": "OWNER",
   "client:read": "MEMBER",
   "client:write": "MEMBER",
