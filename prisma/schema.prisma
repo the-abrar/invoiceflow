@@ -45,6 +45,7 @@ model Organization {
   slug                 String         @unique
   plan                 Plan           @default(FREE)
   defaultCurrency      String         @default("GBP")
+  nextInvoiceNumber    Int            @default(1) // atomic per-org invoice number counter
   stripeCustomerId     String?        @unique
   stripeSubscriptionId String?        @unique
   createdAt            DateTime       @default(now())
@@ -111,12 +112,16 @@ model Invoice {
   paidAt        DateTime?
   notes         String?
   stripeSessionId String?      @unique
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
   org           Organization    @relation(fields: [orgId], references: [id], onDelete: Cascade)
   client        Client          @relation(fields: [clientId], references: [id])
   items         InvoiceItem[]
 
   @@unique([orgId, number])
   @@index([orgId, status])
+  @@index([orgId, clientId])
+  @@index([orgId, dueDate])
 }
 
 model InvoiceItem {
@@ -125,5 +130,8 @@ model InvoiceItem {
   description   String
   quantity      Int
   unitAmount    Int // minor units: pence/cents
+  position      Int      @default(0) // stable line order
   invoice       Invoice  @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+
+  @@index([invoiceId])
 }

@@ -8,10 +8,11 @@ Multi-tenant B2B Invoice SaaS — Day 1 of a 15-day build.
 - Prisma + PostgreSQL (Neon free tier)
 - Auth.js (next-auth@beta) — Done
 - Clients CRUD — Day 6
-- Stripe (test mode) — Day 7
+- Invoices + line items + GBP/USD/EUR + VAT — Day 7
+- Stripe (test mode) — Day 9
 - Resend — Day 5
 - Zod — Day 2
-- Recharts — Day 7
+- Recharts — Day 12
 - @react-pdf/renderer — Day 8
 - Vitest
 
@@ -103,6 +104,7 @@ Raw `db` (from `src/lib/db.ts`) is only used for auth, organization creation, an
 | Permission | Minimum role |
 |---|---|
 | `invoice:read`, `invoice:write`, `client:read`, `client:write`, `team:read` | MEMBER |
+| `invoice:delete` | OWNER |
 | `org:update`, `org:delete`, `team:invite`, `team:remove`, `team:change-role`, `billing:manage`, `client:delete` | OWNER |
 
 ### 404 vs 403 policy
@@ -266,6 +268,24 @@ Vercel: `AUTH_URL` must be set to your live production URL (e.g. `https://invoic
 
 **Permissions.** `client:read` (MEMBER), `client:write` (MEMBER), `client:delete` (OWNER). Every page and server action calls the guard itself; all queries go through `tenantDb(ctx.org.id)`. Another org's client id returns `notFound()`/`NOT_FOUND`.
 
+### Invoices (Day 7)
+
+**Overview.** `/dashboard/[orgSlug]/invoices` lists invoices for the caller's org only, with search (`?q=` matches invoice number or client name, case-insensitive), status filtering (All / Draft / Sent / Paid / Overdue; OVERDUE is computed as `status = SENT` and `dueDate < today`), pagination, and sorting by number / issue date / due date. The overview statcard shows the tenant-scoped invoice count.
+
+**Fields.** `Invoice` has `id`, `publicId`, `orgId`, `clientId`, `number` (unique per org via `@@unique([orgId, number])`), `status` (`DRAFT`|`SENT`|`PAID`), `currency` (`GBP`|`USD`|`EUR`), `vatBps` (basis points, 0–10000), `issueDate`, `dueDate`, `paidAt`, `notes`, `createdAt`/`updatedAt`. `InvoiceItem` has `id`, `invoiceId`, `description`, `quantity`, `unitAmount` (minor units), `position`.
+
+**Money.** All amounts are integer minor units (pence/cents); no floats anywhere. VAT is calculated ONCE on the invoice subtotal, rounded half-up with integer math: `vat = floor((subtotal * vatBps + 5000) / 10000)` (e.g. 999 at 20% → 200). `src/lib/money.ts` exports `parseMoneyToMinor`, `parsePercentToBps`, `calcTotals`, `formatMoney`, `formatBps`, `minorToInputString` and date helpers (`parseDateOnly`, `toDateInputValue`, `addDays`, `startOfTodayUTC`) with full unit-test coverage (`src/tests/money.test.ts`).
+
+**Validation.** `src/lib/validators/invoice.ts` parses form submissions (client, currency, VAT %, issue/due dates, line items as JSON) without trusting client-supplied totals. The server recomputes subtotal/VAT/total from quantity × unitAmount. Enforced server-side limits: 1–50 line items, quantity 1–10,000, unit amount ≥ 0 and ≤ ~£/€/$999,999.99, VAT 0–100%, due date ≥ issue date, non-zero subtotal, no impossible calendar dates (e.g. 2026-02-30).
+
+**Actions.** `createInvoiceAction`, `updateInvoiceAction`, `deleteInvoiceAction` (`src/app/dashboard/[orgSlug]/invoices/actions.ts`). Every action scopes through `tenantDb(ctx.org.id)`; the org id never comes from form data. Invoice numbers are allocated atomically in a transaction (`Organization.nextInvoiceNumber` incremented, then Invoice + items created). Only `DRAFT` invoices can be edited or deleted; edits replace all items atomically and conditionally update the header so a concurrent status change is never overwritten. `invoice:delete` is OWNER-only.
+
+**Pages.** `/dashboard/[orgSlug]/invoices` (list), `/new` (create), `/[invoiceId]` (view), `/[invoiceId]/edit` (edit drafts only). Line items are editable with a live totals preview labelled "the server recalculates". Delete shows an accessible confirmation dialog. Currency and VAT quick-picker buttons are provided.
+
+**Dev seed.** `npm run dev:seed-invoices -- <orgSlug> <count>` creates draft invoices with line items (refuses production and unverified DB hosts).
+
+**Tests.** `src/tests/integration/invoices.test.ts` (14 cases) cover create/edit/delete, org isolation, computed OVERDUE, pagination/sorting, forged-field rejection, invalid-input rejection, VAT/currency handling, and sequential per-org numbering. `src/tests/invoice-validators.test.ts` covers the validators.
+
 ### Running tests
 
 | Script | Description |
@@ -400,6 +420,7 @@ Open http://localhost:5555 and confirm all 7 tables exist: `User`, `Organization
 | `npm run db:studio` | Open Prisma Studio |
 | `npm run db:generate` | Generate Prisma Client |
 | `npm run dev:add-member` | Dev-only: create/update a membership in an org |
+| `npm run dev:seed-invoices` | Dev-only: seed draft invoices with line items in an org |
 
 ## Roadmap (15 days)
 
@@ -411,7 +432,7 @@ Open http://localhost:5555 and confirm all 7 tables exist: `User`, `Organization
 | 4 | Multi-tenancy guard `requireOrg(slug)`, team/membership management | Done |
 | 5 | Team invite flow (create, token, email via Resend, accept, pending management) | Done |
 | 6 | Clients CRUD (list, search, pagination, create, edit, delete) | Done |
-| 7 | Invoices + line items + Stripe checkout, customer portal, webhooks | |
+| 7 | Invoices + line items + GBP/USD/EUR + VAT | Done |
 | 8 | @react-pdf/renderer invoice PDF generation | |
 | 9 | Invoice status transitions (SENT → PAID → OVERDUE) | |
 | 10 | Invoice emailing via Resend | |

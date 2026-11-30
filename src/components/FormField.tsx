@@ -1,3 +1,5 @@
+import * as React from "react";
+
 export function FormField({
   id,
   label,
@@ -10,18 +12,12 @@ export function FormField({
   defaultValue,
   onChange,
   disabled,
-}: {
-  id: string;
+  ...rest
+}: React.InputHTMLAttributes<HTMLInputElement> & {
   label: string;
-  type?: string;
   error?: string | string[] | undefined;
   required?: boolean;
-  autoComplete?: string;
-  placeholder?: string;
-  value?: string;
-  defaultValue?: string;
-  onChange?: (event: React.ChangeEvent<HTMLInputElement>) => void;
-  disabled?: boolean;
+  className?: string;
 }) {
   const errorMessages = Array.isArray(error) ? error : error ? [error] : [];
   return (
@@ -42,9 +38,10 @@ export function FormField({
         disabled={disabled}
         className={`w-full px-3 py-2 border rounded-md ${
           errorMessages.length > 0 ? "border-red-500 focus:ring-red-500" : "border-gray-300 focus:ring-blue-500"
-        } focus:outline-none focus:ring-1 transition-colors`}
+        } ${rest.className ?? ""} focus:outline-none focus:ring-1 transition-colors`}
         aria-invalid={errorMessages.length > 0 ? "true" : "false"}
         aria-describedby={errorMessages.length > 0 ? `${id}-error` : undefined}
+        {...rest}
       />
       {errorMessages.length > 0 && (
         <p id={`${id}-error`} className="mt-1 text-sm text-red-600" role="alert">

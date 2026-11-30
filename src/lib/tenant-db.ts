@@ -117,6 +117,17 @@ interface TenantModel {
   upsert: (args: unknown) => unknown;
 }
 
+// A transactional Prisma client (interactive transaction). Structurally the
+// tenant models we scope; kept intentionally loose so `db` and `$transaction`
+// clients are interchangeable at runtime.
+type TxClient = {
+  client: TenantModel;
+  invoice: TenantModel;
+  invitation: TenantModel;
+  membership: TenantModel;
+  invoiceItem: TenantModel;
+};
+
 function tenantRepo(orgId: string, base: TenantModel) {
   const scope = (a: unknown) => scopeWhere(orgId, a);
   return {
@@ -140,9 +151,9 @@ function tenantRepo(orgId: string, base: TenantModel) {
   };
 }
 
-function invoiceItemRepo(orgId: string) {
-  const base = db.invoiceItem as unknown as TenantModel;
+function invoiceItemRepo(orgId: string, base: TenantModel, invoiceBase: TenantModel) {
   const scope = (a: unknown) => scopeInvoiceItemWhere(orgId, a);
+  const invoiceRepo = tenantRepo(orgId, invoiceBase);
   return {
     findMany: async (args?: unknown) => base.findMany({ ...asObject(args), where: scope(asObject(args)?.where) }),
     findFirst: async (args?: unknown) => base.findFirst({ ...asObject(args), where: scope(asObject(args)?.where) }),
@@ -164,7 +175,26 @@ function invoiceItemRepo(orgId: string) {
     // relation. Callers obtain invoice ids via tenantDb(orgId).invoice, so they
     // can only attach items to invoices they can already see.
     create: async (args?: unknown) => base.create(asObject(args)),
-    createMany: async (args?: unknown) => base.createMany(asObject(args)),
+    createMany: async (args?: unknown) => {
+      const a = asObject(args);
+      const rawRecords = Array.isArray(a.data)
+        ? a.data
+        : (asObject(a.data) as { data?: unknown }).data;
+      const records = Array.isArray(rawRecords) ? rawRecords : [];
+      const invoiceIds = Array.from(
+        new Set(records.map((r) => asObject(r).invoiceId).filter((id): id is string => typeof id === "string"))
+      );
+      if (invoiceIds.length > 0) {
+        const found = await invoiceRepo.findMany({
+          where: { id: { in: invoiceIds } },
+          select: { id: true },
+        });
+        if ((found as { id: string }[]).length !== invoiceIds.length) {
+          throw new Error("invoiceItem: one or more invoices do not belong to this organization");
+        }
+      }
+      return base.createMany(asObject(args));
+    },
     upsert: async (args?: unknown) => base.upsert({ ...asObject(args), where: scope(asObject(args)?.where) }),
   };
 }
@@ -180,16 +210,21 @@ export interface TenantDb {
 /**
  * Returns a Prisma client wrapper that scopes every tenant table to `orgId`.
  * `Organization` and `User` are intentionally not scoped (see module comment).
+ *
+ * When `tx` is supplied (an interactive `$transaction` client), all operations
+ * run inside that transaction so "create invoice + increment counter" or
+ * "replace all items" are atomic. The same scoping guarantees apply.
  */
-export function tenantDb(orgId: string): TenantDb {
+export function tenantDb(orgId: string, tx?: unknown): TenantDb {
   if (!orgId || typeof orgId !== "string") {
     throw new Error("tenantDb: orgId is required");
   }
+  const base = (tx ?? db) as unknown as TxClient;
   return {
-    client: tenantRepo(orgId, db.client as unknown as TenantModel),
-    invoice: tenantRepo(orgId, db.invoice as unknown as TenantModel),
-    invitation: tenantRepo(orgId, db.invitation as unknown as TenantModel),
-    membership: tenantRepo(orgId, db.membership as unknown as TenantModel),
-    invoiceItem: invoiceItemRepo(orgId),
+    client: tenantRepo(orgId, base.client),
+    invoice: tenantRepo(orgId, base.invoice),
+    invitation: tenantRepo(orgId, base.invitation),
+    membership: tenantRepo(orgId, base.membership),
+    invoiceItem: invoiceItemRepo(orgId, base.invoiceItem, base.invoice),
   };
 }

@@ -16,6 +16,7 @@
     "typecheck": "tsc --noEmit",
     "dev:add-member": "tsx scripts/dev-add-member.ts",
     "dev:seed-clients": "tsx scripts/dev-seed-clients.ts",
+    "dev:seed-invoices": "tsx scripts/dev-seed-invoices.ts",
     "test:layout": "playwright test --config playwright.layout.config.ts",
     "postinstall": "prisma7 generate"
   },
