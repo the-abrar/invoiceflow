@@ -5,6 +5,12 @@
 // so that builds and tests do not require RESEND_API_KEY.
 
 import { Resend } from "resend";
+import {
+  renderInvoiceEmailHtml,
+  renderInvoiceEmailText,
+  invoiceEmailSubject,
+  type InvoiceEmailData,
+} from "@/lib/email-templates";
 
 let resendClient: Resend | null = null;
 
@@ -28,7 +34,7 @@ function escapeHtml(value: string): string {
     .replace(/'/g, "&#039;");
 }
 
-export type EmailResult = { ok: true } | { ok: false; error: string };
+export type EmailResult = { ok: true; skipped?: true } | { ok: false; error: string };
 
 export interface SendInviteEmailInput {
   to: string;
@@ -112,6 +118,53 @@ export async function sendInviteEmail(input: SendInviteEmailInput): Promise<Emai
       from,
       to,
       subject: `${safeInviterName} invited you to join ${safeOrgName} on InvoiceFlow`,
+      html,
+      text,
+    });
+    return { ok: true };
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : String(error);
+    return { ok: false, error: `Failed to send email: ${message}` };
+  }
+}
+
+/**
+ * Sends an invoice email to the stored client address. The recipient is always
+ * the stored client email (loaded server-side by the caller) and is never
+ * accepted from the form. Totals are recomputed server-side and passed in as
+ * integer minor units. Never throws; never logs secrets or full bodies.
+ *
+ * In development with an empty RESEND_API_KEY, sending is skipped and
+ * { ok: true, skipped: true } is returned.
+ */
+export async function sendInvoiceEmail(input: InvoiceEmailData): Promise<EmailResult> {
+  const client = getResendClient();
+  if (!client) {
+    if (process.env.NODE_ENV === "development") {
+      return { ok: true, skipped: true };
+    }
+    return { ok: false, error: "RESEND_API_KEY is not configured" };
+  }
+
+  const from = process.env.EMAIL_FROM ?? "InvoiceFlow <onboarding@resend.dev>";
+  const replyTo = input.replyTo;
+
+  let html: string;
+  let text: string;
+  try {
+    html = renderInvoiceEmailHtml(input);
+    text = renderInvoiceEmailText(input);
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : String(error);
+    return { ok: false, error: `Failed to render email: ${message}` };
+  }
+
+  try {
+    await client.emails.send({
+      from,
+      to: input.to,
+      replyTo,
+      subject: invoiceEmailSubject(input),
       html,
       text,
     });
