@@ -132,6 +132,19 @@ export async function createInvoiceAction(
         },
         select: { id: true },
       })) as { id: string };
+
+      // Record the CREATED event in the same transaction so every invoice has
+      // an audit trail from the moment it is created.
+      await tenantDb(orgId, tx).invoiceEvent.create({
+        data: {
+          orgId,
+          invoiceId: created.id,
+          type: "CREATED",
+          actorUserId: guard.ctx.userId,
+          meta: {},
+        },
+      });
+
       return created.id;
     });
   } catch (error) {
