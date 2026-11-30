@@ -1,7 +1,9 @@
 import { requireOrgPage } from "@/lib/tenant";
 import Forbidden from "@/components/Forbidden";
 import { PageHeader } from "@/components/PageHeader";
+import { db } from "@/lib/db";
 import { OrgNameForm } from "./org-name-form";
+import { OrgBillingForm } from "./org-billing-form";
 
 interface PageProps {
   params: Promise<{ orgSlug: string }>;
@@ -21,6 +23,11 @@ export default async function SettingsPage({ params }: PageProps) {
 
   const { org, role } = guard.ctx;
   const isOwner = role === "OWNER";
+
+  const billing = await db.organization.findUnique({
+    where: { id: guard.ctx.org.id },
+    select: { legalName: true, address: true, vatNumber: true, contactEmail: true, phone: true },
+  });
 
   return (
     <div className="bg-slate-50 min-h-screen">
@@ -42,6 +49,25 @@ export default async function SettingsPage({ params }: PageProps) {
         {!isOwner && (
           <p className="mt-4 text-xs text-gray-500">Only owners can edit the organization name.</p>
         )}
+        <div className="mt-8 border-t border-gray-200 pt-6">
+          <h2 className="text-sm font-bold text-gray-800 uppercase tracking-wider mb-4">Business details</h2>
+          <p className="text-sm text-gray-500 mb-4">
+            Shown on invoices and receipts. Legal name, VAT number and contact details help your
+            clients identify who the invoice is from.
+          </p>
+          <OrgBillingForm
+            orgSlug={orgSlug}
+            isOwner={isOwner}
+            defaultLegalName={billing?.legalName ?? null}
+            defaultAddress={billing?.address ?? null}
+            defaultVatNumber={billing?.vatNumber ?? null}
+            defaultContactEmail={billing?.contactEmail ?? null}
+            defaultPhone={billing?.phone ?? null}
+          />
+          {!isOwner && (
+            <p className="mt-4 text-xs text-gray-500">Only owners can edit business details.</p>
+          )}
+        </div>
       </div>
     </div>
   );

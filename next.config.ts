@@ -4,6 +4,12 @@ const nextConfig: NextConfig = {
   devIndicators: {
     position: "bottom-right",
   },
+  // @react-pdf/renderer imports native modules (pdfkit, font loading) that
+  // Next.js server components should externalise rather than bundle.
+  serverExternalPackages: ["@react-pdf/renderer"],
+  // Ensure bundled font files are traced into the serverless bundle so the
+  // PDF route can read them via Font.register on Vercel.
+  outputFileTracingIncludes: { "*": ["src/assets/fonts/**/*"] },
   headers: async () => [
     {
       source: "/:path*",

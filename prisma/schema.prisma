@@ -58,6 +58,14 @@ model Organization {
   stripeCustomerId     String?        @unique
   stripeSubscriptionId String?        @unique
   createdAt            DateTime       @default(now())
+  // Optional seller details printed on invoices. All optional so existing
+  // orgs keep working; the PDF omits unset fields instead of printing
+  // "undefined"/"null".
+  legalName            String?
+  address              String?
+  vatNumber            String?
+  contactEmail         String?
+  phone                String?
   memberships          Membership[]
   invitations          Invitation[]
   clients              Client[]
