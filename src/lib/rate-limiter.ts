@@ -8,24 +8,43 @@ interface WindowEntry {
 }
 
 const windows = new Map<string, WindowEntry>();
-const MAX_ATTEMPTS = 5;
-const WINDOW_MS = 15 * 60 * 1000; // 15 minutes
 
-export function rateLimit(identifier: string): { allowed: boolean; remaining: number; resetAt: number } {
-  const now = Date.now();
+function windowedRateLimit(
+  identifier: string,
+  maxAttempts: number,
+  windowMs: number,
+  now: number = Date.now(),
+): { allowed: boolean; remaining: number; resetAt: number } {
   const entry = windows.get(identifier);
 
   if (!entry || now >= entry.resetAt) {
-    windows.set(identifier, { count: 1, resetAt: now + WINDOW_MS });
-    return { allowed: true, remaining: MAX_ATTEMPTS - 1, resetAt: now + WINDOW_MS };
+    windows.set(identifier, { count: 1, resetAt: now + windowMs });
+    return { allowed: true, remaining: maxAttempts - 1, resetAt: now + windowMs };
   }
 
-  if (entry.count >= MAX_ATTEMPTS) {
+  if (entry.count >= maxAttempts) {
     return { allowed: false, remaining: 0, resetAt: entry.resetAt };
   }
 
   entry.count += 1;
-  return { allowed: true, remaining: MAX_ATTEMPTS - entry.count, resetAt: entry.resetAt };
+  return { allowed: true, remaining: maxAttempts - entry.count, resetAt: entry.resetAt };
+}
+
+const MAX_ATTEMPTS = 5;
+const WINDOW_MS = 15 * 60 * 1000; // 15 minutes
+
+export function rateLimit(identifier: string): { allowed: boolean; remaining: number; resetAt: number } {
+  return windowedRateLimit(identifier, MAX_ATTEMPTS, WINDOW_MS);
+}
+
+// 30 PDF downloads per user per minute. Production should use Redis/Upstash.
+export function pdfRateLimit(identifier: string, now?: number): { allowed: boolean; remaining: number; resetAt: number } {
+  return windowedRateLimit(identifier, 30, 60 * 1000, now);
+}
+
+// Test-only: clears all in-memory windows so each test starts from a clean slate.
+export function resetRateLimiter(): void {
+  windows.clear();
 }
 
 export function rateLimitKey(ip: string | null, email: string): string {
