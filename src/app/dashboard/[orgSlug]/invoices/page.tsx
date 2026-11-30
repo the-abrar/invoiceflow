@@ -293,6 +293,14 @@ export default async function InvoicesPage({ params, searchParams }: PageProps) 
                         >
                           View
                         </Link>
+                        <a
+                          href={`/dashboard/${orgSlug}/invoices/${invoice.id}/pdf`}
+                          download
+                          className="text-blue-600 hover:underline text-sm block mt-1"
+                          aria-label={`Download PDF for ${formatInvoiceNumber(invoice.number)}`}
+                        >
+                          PDF
+                        </a>
                         {invoice.status === "DRAFT" && canWrite && (
                           <Link
                             href={`/dashboard/${orgSlug}/invoices/${invoice.id}/edit`}

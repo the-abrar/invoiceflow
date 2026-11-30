@@ -95,13 +95,19 @@ async function main(): Promise<void> {
   const statusCounts: Record<string, number> = { DRAFT: 0, SENT: 0, PAID: 0 };
 
   for (let i = 1; i <= count; i++) {
-    const itemCount = 1 + (i % 3);
+    // The last invoice is a stress test: 30+ items, long descriptions,
+    // special characters (accents, currency symbols) to verify multi-page PDFs.
+    const isStressTest = i === count;
+    const itemCount = isStressTest ? 35 : 1 + (i % 3);
     const items: { description: string; quantity: number; unitAmount: number; position: number }[] = [];
     for (let j = 0; j < itemCount; j++) {
+      const description = isStressTest
+        ? `Long description for line ${j + 1}: Café Müller consulting services with £ and € amounts and extra padding text to make the line wrap`
+        : descriptions[j % descriptions.length];
       items.push({
-        description: descriptions[j % descriptions.length],
-        quantity: 1 + (j % 5),
-        unitAmount: 1000 + j * 250,
+        description,
+        quantity: isStressTest ? 1 + (j % 3) : 1 + (j % 5),
+        unitAmount: isStressTest ? 1500 + j * 100 : 1000 + j * 250,
         position: j,
       });
     }

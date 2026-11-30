@@ -27,6 +27,9 @@ interface InvoiceActionsProps {
   canRevert: boolean;
   canResend: boolean;
   canEditDelete: boolean;
+  downloadPdfUrl: string;
+  openPdfUrl: string;
+  hasBillingDetails: boolean;
 }
 
 export function InvoiceActions({
@@ -45,6 +48,9 @@ export function InvoiceActions({
   canRevert,
   canResend,
   canEditDelete,
+  downloadPdfUrl,
+  openPdfUrl,
+  hasBillingDetails,
 }: InvoiceActionsProps) {
   const [sendOpen, setSendOpen] = useState(false);
   const [paidOpen, setPaidOpen] = useState(false);
@@ -103,15 +109,28 @@ export function InvoiceActions({
             Mark as unpaid
           </button>
         )}
-        <button
-          type="button"
-          disabled
-          className="px-4 py-2 bg-gray-200 text-gray-500 rounded-md cursor-not-allowed text-sm font-medium"
+        <a
+          href={downloadPdfUrl}
+          download
+          className="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 transition-colors text-sm font-medium"
         >
           Download PDF
-        </button>
-        <span className="text-xs text-gray-400 hidden md:block">PDF download arrives on Day 9</span>
+        </a>
+        <a
+          href={openPdfUrl}
+          target="_blank"
+          rel="noopener"
+          className="px-4 py-2 text-blue-600 hover:underline text-sm font-medium"
+        >
+          Open PDF
+        </a>
       </div>
+
+      {!hasBillingDetails && isOwner && (
+        <p className="text-xs text-gray-500">
+          Add your business details in <a href={`/dashboard/${orgSlug}/settings`} className="text-blue-600 hover:underline">Settings</a> to show them on the PDF.
+        </p>
+      )}
 
       {resendPending && <p className="text-xs text-blue-600">Sending email...</p>}
       {resendState?.error && !resendPending && (

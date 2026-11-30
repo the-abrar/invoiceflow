@@ -3,6 +3,7 @@ import { tenantDb } from "@/lib/tenant-db";
 import Forbidden from "@/components/Forbidden";
 import { PageHeader } from "@/components/PageHeader";
 import { StatCard } from "@/components/StatCard";
+import { db } from "@/lib/db";
 import { calcTotals, startOfTodayUTC } from "@/lib/money";
 
 interface PageProps {
@@ -26,6 +27,12 @@ export default async function OverviewPage({ params }: PageProps) {
   const orgId = org.id;
   const now = new Date();
   const today = startOfTodayUTC(now);
+
+  const billing = await db.organization.findUnique({
+    where: { id: orgId },
+    select: { legalName: true, address: true },
+  });
+  const hasBusinessDetails = Boolean(billing?.legalName && billing?.address);
 
   const [memberCount, pendingCount, clientCount, invoiceCount] = await Promise.all([
     (tenantDb(orgId).membership.count()) as Promise<number>,
@@ -140,6 +147,22 @@ export default async function OverviewPage({ params }: PageProps) {
               {clientCount > 0 ? "Done" : "Not started"}
             </span>
           </li>
+          {isOwner && (
+            <li className={`flex items-center gap-3 ${hasBusinessDetails ? "" : "opacity-60"}`}>
+              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z" />
+              </svg>
+              <a
+                href={`/dashboard/${orgSlug}/settings`}
+                className={`text-sm ${hasBusinessDetails ? "text-gray-600" : "text-blue-600 hover:underline"}`}
+              >
+                Add your business details
+              </a>
+              <span className="ml-auto text-xs text-gray-400">
+                {hasBusinessDetails ? "Done" : "Not started"}
+              </span>
+            </li>
+          )}
           <li className="flex items-center gap-3 opacity-60">
             <svg className="w-5 h-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z" />

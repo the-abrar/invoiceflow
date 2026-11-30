@@ -56,6 +56,12 @@ export default async function InvoiceViewPage({ params }: PageProps) {
     notFound();
   }
 
+  const billing = await db.organization.findUnique({
+    where: { id: guard.org.id },
+    select: { address: true, vatNumber: true },
+  });
+  const hasBillingDetails = Boolean(billing?.address || billing?.vatNumber);
+
   const rawEvents = (await tenantDb(orgId).invoiceEvent.findMany({
     where: { invoiceId },
     orderBy: { createdAt: "desc" },
@@ -255,6 +261,9 @@ export default async function InvoiceViewPage({ params }: PageProps) {
               canRevert={canRevert}
               canResend={canResend}
               canEditDelete={canEditDelete}
+              downloadPdfUrl={`/dashboard/${orgSlug}/invoices/${invoice.id}/pdf`}
+              openPdfUrl={`/dashboard/${orgSlug}/invoices/${invoice.id}/pdf?inline=1`}
+              hasBillingDetails={hasBillingDetails}
             />
           </div>
 
