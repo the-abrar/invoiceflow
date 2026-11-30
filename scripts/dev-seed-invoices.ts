@@ -1,9 +1,16 @@
 // scripts/dev-seed-invoices.ts
-// Dev-only helper: creates fake draft invoices with line items in an
-// organization so you can test invoices list, view, edit and delete locally.
+// Dev-only helper: creates fake invoices with line items (and matching
+// invoice events) in an organization so you can test invoices list, view,
+// edit, delete and the status lifecycle locally.
 //
 // Usage:
-//   npm run dev:seed-invoices -- <orgSlug> <count>
+//   npx tsx scripts/dev-seed-invoices.ts <orgSlug> <count>
+//   npx tsx scripts/dev-seed-invoices.ts <orgSlug> <count> --statuses
+//
+// With --statuses, invoices are created with a mix of DRAFT / SENT / PAID
+// statuses and matching events (CREATED, SENT, PAID) so the timeline and the
+// status tabs show data. Some SENT invoices get a past due date so the
+// computed OVERDUE tab has something to show.
 //
 // Safety:
 //   - Refuses to run when NODE_ENV === "production".
@@ -16,6 +23,7 @@ import { startOfTodayUTC, addDays } from "@/lib/money";
 
 const LOCAL_HOSTS = ["localhost", "127.0.0.1", "0.0.0.0"];
 const ALLOWED_HOST_SUFFIXES = [".neon.tech"];
+const STATUSES = ["DRAFT", "SENT", "PAID"] as const;
 
 function fail(message: string): never {
   console.error(`dev-seed-invoices: ${message}`);
@@ -27,9 +35,12 @@ async function main(): Promise<void> {
     fail("refusing to run in production (NODE_ENV=production)");
   }
 
-  const [orgSlug, countArg] = process.argv.slice(2);
+  const args = process.argv.slice(2);
+  const orgSlug = args[0];
+  const countArg = args[1];
+  const withStatuses = args.includes("--statuses");
   if (!orgSlug || !countArg) {
-    fail('Usage: npx tsx scripts/dev-seed-invoices.ts <orgSlug> <count>');
+    fail('Usage: npx tsx scripts/dev-seed-invoices.ts <orgSlug> <count> [--statuses]');
   }
   const count = Number.parseInt(countArg, 10);
   if (!Number.isFinite(count) || count < 1 || count > 1000) {
@@ -81,9 +92,11 @@ async function main(): Promise<void> {
   });
   if (existingMax) number = existingMax.number + 1;
 
+  const statusCounts: Record<string, number> = { DRAFT: 0, SENT: 0, PAID: 0 };
+
   for (let i = 1; i <= count; i++) {
     const itemCount = 1 + (i % 3);
-    const items = [];
+    const items: { description: string; quantity: number; unitAmount: number; position: number }[] = [];
     for (let j = 0; j < itemCount; j++) {
       items.push({
         description: descriptions[j % descriptions.length],
@@ -93,26 +106,84 @@ async function main(): Promise<void> {
       });
     }
 
-    const invoice = await db.invoice.create({
-      data: {
-        orgId: org.id,
-        clientId: client.id,
-        number: number + i - 1,
-        status: "DRAFT",
-        currency: "GBP",
-        vatBps: 2000,
-        issueDate: addDays(today, -(i % 30)),
-        dueDate: addDays(today, 14 + (i % 30)),
-        notes: `Fake invoice ${number + i - 1} created by dev-seed-invoices`,
-        items: { create: items },
-      },
+    const status = withStatuses ? STATUSES[(i - 1) % STATUSES.length] : "DRAFT";
+    const issued = addDays(today, -(i % 40));
+    const due = withStatuses && status === "SENT" && i % 3 === 0 ? addDays(today, -5) : addDays(today, 14 + (i % 30));
+
+    let paidAt: Date | null = null;
+    let paymentNote = null;
+    let sentAt: Date | null = null;
+
+    if (status === "SENT" || status === "PAID") {
+      sentAt = addDays(issued, 1);
+    }
+    if (status === "PAID") {
+      paidAt = addDays(issued, 5);
+      paymentNote = "Bank transfer ref " + (number + i - 1);
+    }
+
+    const invoice = await db.$transaction(async (tx) => {
+      const created = await tx.invoice.create({
+        data: {
+          orgId: org.id,
+          clientId: client.id,
+          number: number + i - 1,
+          status,
+          currency: "GBP",
+          vatBps: 2000,
+          issueDate: issued,
+          dueDate: due,
+          notes: `Fake invoice ${number + i - 1} created by dev-seed-invoices`,
+          sentAt,
+          paidAt,
+          paymentNote,
+          emailCount: status === "SENT" || status === "PAID" ? 1 : 0,
+          lastEmailedAt: status === "SENT" || status === "PAID" ? sentAt : null,
+          items: { create: items },
+        },
+      });
+      await tx.invoiceEvent.create({
+        data: {
+          orgId: org.id,
+          invoiceId: created.id,
+          type: "CREATED",
+          actorUserId: null,
+          meta: {},
+        },
+      });
+      if (sentAt) {
+        await tx.invoiceEvent.create({
+          data: {
+            orgId: org.id,
+            invoiceId: created.id,
+            type: "SENT",
+            actorUserId: null,
+            meta: {},
+          },
+        });
+      }
+      if (paidAt) {
+        await tx.invoiceEvent.create({
+          data: {
+            orgId: org.id,
+            invoiceId: created.id,
+            type: "PAID",
+            actorUserId: null,
+            meta: { source: "manual", paidAt: paidAt.toISOString() },
+          },
+        });
+      }
+      return created;
     });
     created.push(invoice.id);
+    statusCounts[status] = (statusCounts[status] ?? 0) + 1;
   }
 
-  console.log(
-    `dev-seed-invoices: created ${created.length} invoices in org "${org.name}" (${org.slug}), numbers ${number}..${number + created.length - 1}`,
-  );
+  let summary = `dev-seed-invoices: created ${created.length} invoices in org "${org.name}" (${org.slug}), numbers ${number}..${number + created.length - 1}`;
+  if (withStatuses) {
+    summary += ` — DRAFT: ${statusCounts.DRAFT}, SENT: ${statusCounts.SENT}, PAID: ${statusCounts.PAID}`;
+  }
+  console.log(summary);
 }
 
 main().catch((error) => {

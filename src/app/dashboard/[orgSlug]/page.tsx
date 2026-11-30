@@ -3,6 +3,7 @@ import { tenantDb } from "@/lib/tenant-db";
 import Forbidden from "@/components/Forbidden";
 import { PageHeader } from "@/components/PageHeader";
 import { StatCard } from "@/components/StatCard";
+import { calcTotals, startOfTodayUTC } from "@/lib/money";
 
 interface PageProps {
   params: Promise<{ orgSlug: string }>;
@@ -24,6 +25,7 @@ export default async function OverviewPage({ params }: PageProps) {
   const isOwner = role === "OWNER";
   const orgId = org.id;
   const now = new Date();
+  const today = startOfTodayUTC(now);
 
   const [memberCount, pendingCount, clientCount, invoiceCount] = await Promise.all([
     (tenantDb(orgId).membership.count()) as Promise<number>,
@@ -33,6 +35,22 @@ export default async function OverviewPage({ params }: PageProps) {
     (tenantDb(orgId).client.count()) as Promise<number>,
     (tenantDb(orgId).invoice.count()) as Promise<number>,
   ]);
+
+  // Outstanding: sum of SENT invoice totals per currency (never mix currencies).
+  const sentInvoices = (await tenantDb(orgId).invoice.findMany({
+    where: { status: "SENT" },
+    select: { id: true, currency: true, vatBps: true, items: { select: { quantity: true, unitAmount: true } } },
+  })) as { id: string; currency: string; vatBps: number; items: { quantity: number; unitAmount: number }[] }[];
+  const outstandingByCurrency: Record<string, number> = {};
+  for (const inv of sentInvoices) {
+    const totals = calcTotals(inv.items, inv.vatBps);
+    outstandingByCurrency[inv.currency] = (outstandingByCurrency[inv.currency] ?? 0) + totals.total;
+  }
+
+  // Overdue: computed (SENT and due date before today). Never stored.
+  const overdueCount = (await tenantDb(orgId).invoice.count({
+    where: { status: "SENT", dueDate: { lt: today } },
+  })) as number;
 
   const hasPendingInvite = pendingCount > 0;
   const hasMoreThanOneMember = memberCount > 1;
@@ -54,11 +72,24 @@ export default async function OverviewPage({ params }: PageProps) {
         }
       />
 
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-6 gap-4 mb-8">
         <StatCard label="Members" value={memberCount} hint="Team members in this org" />
         <StatCard label="Pending invites" value={pendingCount} hint="AcceptedAt null, not expired" />
         <StatCard label="Clients" value={clientCount} hint="Clients in this organization" />
-        <StatCard label="Invoices" value={invoiceCount} hint="Coming Day 7" />
+        <StatCard label="Invoices" value={invoiceCount} hint="All invoices in this org" />
+        <StatCard
+          label="Overdue"
+          value={overdueCount}
+          hint="Sent invoices past their due date"
+        />
+        {Object.entries(outstandingByCurrency).map(([currency, total]) => (
+          <StatCard
+            key={currency}
+            label={`Outstanding (${currency})`}
+            value={total.toLocaleString(undefined, { minimumFractionDigits: 2 })}
+            hint="Sent invoices, not yet paid"
+          />
+        ))}
       </div>
 
       <div className="bg-white rounded-lg border border-gray-100 shadow-sm p-6 mb-8">

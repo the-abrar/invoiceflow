@@ -7,7 +7,13 @@ import { PageHeader } from "@/components/PageHeader";
 import { SubmitButton } from "@/components/SubmitButton";
 import { EmptyState } from "@/components/EmptyState";
 import Link from "next/link";
-import { formatInvoiceNumber, formatMoney, displayStatus, calcTotals } from "@/lib/money";
+import {
+  formatInvoiceNumber,
+  formatMoney,
+  displayStatus,
+  calcTotals,
+  startOfTodayUTC,
+} from "@/lib/money";
 
 interface PageProps {
   params: Promise<{ orgSlug: string }>;
@@ -82,6 +88,27 @@ export default async function InvoicesPage({ params, searchParams }: PageProps) 
     sort,
     dir,
   });
+
+  // Tab counts: one grouped query for stored statuses, plus a computed overdue
+  // count (SENT invoices whose due date is in the past). OVERDUE is never
+  // stored, so it is computed separately.
+  const grouped = (await tenantDb(orgId).invoice.groupBy({
+    by: ["status"],
+    _count: { status: true },
+  })) as { status: string; _count: { status: number } }[];
+  const statusCount: Record<string, number> = {};
+  for (const g of grouped) {
+    statusCount[g.status] = g._count.status;
+  }
+  const overdueCount = (await tenantDb(orgId).invoice.count({
+    where: { status: "SENT", dueDate: { lt: startOfTodayUTC() } },
+  })) as number;
+
+  const tabCount = (value: "all" | "draft" | "sent" | "paid" | "overdue"): number => {
+    if (value === "all") return total;
+    if (value === "overdue") return overdueCount;
+    return statusCount[value.toUpperCase()] ?? 0;
+  };
 
   const from = total === 0 ? 0 : (safePage - 1) * pageSize + 1;
   const to = Math.min(safePage * pageSize, total);
@@ -160,7 +187,7 @@ export default async function InvoicesPage({ params, searchParams }: PageProps) 
                 active ? "bg-blue-600 text-white" : "bg-white border border-gray-300 text-gray-600 hover:bg-gray-100"
               }`}
             >
-              {tab.label}
+              {tab.label} ({tabCount(tab.value)})
             </Link>
           );
         })}

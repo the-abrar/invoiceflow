@@ -50,6 +50,10 @@ export interface InvoiceView {
   issueDate: Date;
   dueDate: Date;
   paidAt: Date | null;
+  sentAt: Date | null;
+  lastEmailedAt: Date | null;
+  emailCount: number;
+  paymentNote: string | null;
   notes: string | null;
   clientId: string;
   client: { id: string; name: string; email: string; phone: string | null; address: string | null; vatNumber: string | null } | null;
@@ -77,6 +81,10 @@ export async function getInvoiceForOrg(
       issueDate: true,
       dueDate: true,
       paidAt: true,
+      sentAt: true,
+      lastEmailedAt: true,
+      emailCount: true,
+      paymentNote: true,
       notes: true,
       clientId: true,
       client: {

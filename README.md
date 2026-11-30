@@ -9,11 +9,12 @@ Multi-tenant B2B Invoice SaaS — Day 1 of a 15-day build.
 - Auth.js (next-auth@beta) — Done
 - Clients CRUD — Day 6
 - Invoices + line items + GBP/USD/EUR + VAT — Day 7
-- Stripe (test mode) — Day 9
+- Invoice status lifecycle + email + timeline — Day 8
+- @react-pdf/renderer — Day 9
+- Stripe (test mode) — Day 11
 - Resend — Day 5
 - Zod — Day 2
 - Recharts — Day 12
-- @react-pdf/renderer — Day 8
 - Vitest
 
 Hosting: Vercel + Neon.
@@ -157,6 +158,24 @@ Integration tests (`src/tests/integration/isolation.test.ts`, 12 cases) run agai
 35. `getClientForOrg(ctx, id)` returns null for another org's client id.
 36. Overview `clients` count is tenant-scoped after creating clients in both orgs.
 
+### Invoice lifecycle (Day 8)
+
+37. OWNER and MEMBER can send a DRAFT invoice: status SENT, `sentAt` set, `emailCount` 1, SENT + EMAIL_SENT events, the mocked email received the STORED client email (not anything from formData) and server-computed totals.
+38. A forged `to`/`recipient`/`orgId`/`status`/`total` in formData is ignored.
+39. Non-member gets NOT_FOUND, unauthenticated gets UNAUTHENTICATED, nothing changes; Org A user sending Org B's invoice gets NOT_FOUND and Org B's row and events are unchanged (verified with raw `db`).
+40. Email failure: status stays DRAFT, EMAIL_FAILED event written, result has `canMarkSentAnyway`; then `markSentAnyway=true` moves it to SENT with `emailCount` 0.
+41. Sending a non-DRAFT invoice (SENT, PAID) returns NOT_SENDABLE; sending an invoice with zero subtotal is rejected.
+42. Rate limit: a second send/resend within 60 seconds is refused; the cap of 10 emails per invoice is enforced.
+43. Concurrency: two simultaneous send calls on the same DRAFT produce exactly one transition, one SENT event, no unhandled error; two simultaneous mark-paid calls produce one PAID event.
+44. Mark paid: MEMBER marks a SENT invoice PAID with date and note; `paidAt` stored as the given date; a DRAFT cannot be marked paid; a future paidDate and a date before issueDate are rejected.
+45. `markInvoicePaid` is idempotent (called twice: one PAID event, `alreadyPaid: true` the second time) and works with `source: "stripe"` without an actor.
+46. Revert: MEMBER gets FORBIDDEN and nothing changes; OWNER reverts PAID -> SENT, `paidAt` cleared, REVERTED event; reverting a non-PAID invoice is refused.
+47. Edit and delete rules from Day 7 still hold for SENT/PAID (NOT_EDITABLE, NOT_DELETABLE) after the lifecycle work.
+48. Computed OVERDUE: a SENT invoice with a past due date has `displayStatus` OVERDUE and appears in the overdue filter and tab count; marking it paid removes it; a PAID invoice with a past due date is never overdue.
+49. `tenantDb(A).invoiceEvent` never returns or creates events for Org B; a `create` with a different orgId throws; events list for an invoice is ordered newest first.
+50. Resend email action: works only for SENT, bumps `emailCount`, no status change, writes an event; fails for DRAFT and PAID.
+51. Status tab counts and the Overview "Outstanding"/"Overdue" numbers are tenant-scoped (Org A never includes Org B's rows) and per-currency sums are exact integers.
+
 ### Invitations (Day 5)
 
 #### Flow diagram (ASCII)
@@ -286,6 +305,59 @@ Vercel: `AUTH_URL` must be set to your live production URL (e.g. `https://invoic
 
 **Tests.** `src/tests/integration/invoices.test.ts` (14 cases) cover create/edit/delete, org isolation, computed OVERDUE, pagination/sorting, forged-field rejection, invalid-input rejection, VAT/currency handling, and sequential per-org numbering. `src/tests/invoice-validators.test.ts` covers the validators.
 
+### Invoice lifecycle (Day 8)
+
+**State model.** Stored statuses are `DRAFT`, `SENT`, `PAID`. `OVERDUE` is **never stored** — it is computed by `displayStatus` (SENT and `dueDate < start of today UTC`). The enum value `OVERDUE` is kept for compatibility but never written.
+
+```
+  DRAFT ──send──▶ SENT ──mark paid──▶ PAID
+    ▲                │                  │
+    │                │                  │
+    └────────────────┴────revert────────┘
+         (OWNER only, clears paidAt)
+```
+
+**Allowed transitions** (pure table in `src/lib/invoice-status.ts`, unit-tested):
+
+| From | To | Action | Who |
+|---|---|---|---|
+| DRAFT | SENT | Send invoice | MEMBER |
+| SENT | PAID | Mark as paid | MEMBER |
+| PAID | SENT | Mark as unpaid (revert) | OWNER |
+
+Nothing else is allowed (no SENT→DRAFT, no DRAFT→PAID).
+
+**Concurrency control.** Every transition is applied with a **conditional update** (`updateMany({ where: { id, status: <expected from-status> } })`). If `count === 0`, someone else changed the invoice concurrently, and the result is `STALE_STATUS` with a friendly "This invoice was just updated, please refresh" message. Two simultaneous sends or mark-paid calls produce exactly one transition and one event — no locks needed.
+
+**Idempotent `markInvoicePaid`.** If the invoice is already PAID, `markInvoicePaid` returns `{ ok: true, alreadyPaid: true }` without writing a second PAID event. Day 11's Stripe webhook reuses this function, so a duplicate webhook delivery is safe.
+
+**Event log.** Every invoice has an activity timeline (`InvoiceEvent` table) with events: `CREATED`, `SENT`, `EMAIL_SENT`, `EMAIL_FAILED`, `PAID`, `REVERTED`. Events are tenant-scoped through `tenantDb(orgId)` and store only small non-sensitive meta (e.g. masked email `m***@x.com`, payment source). Never tokens, full email bodies, or secrets.
+
+**Email rules.**
+- The **recipient is always the stored client email** loaded server-side — never accepted from the form (prevents using the app as a spam relay).
+- Totals and amounts in emails are **recomputed server-side** with `calcTotals`; nothing from the client. Integer minor units, no floats.
+- All dynamic values in the email HTML are **escaped**.
+- `replyTo` is the sending user's email, so the client's reply reaches the person who sent it.
+- Subject: `Invoice INV-0012 from {orgName}`.
+- Rate limit: refuse if `lastEmailedAt` is within the last 60 seconds, and cap `emailCount` at 10 per invoice.
+- On email failure, the status stays DRAFT, an `EMAIL_FAILED` event is written, and the UI offers "Mark as sent anyway (I will share it manually)".
+- In development with an empty `RESEND_API_KEY`, sending is skipped and `{ ok: true, skipped: true }` is returned.
+
+**Public link flag.** `PUBLIC_INVOICE_LINK_ENABLED = false` in `src/lib/email-templates.ts`. When false, the email contains NO link (the public invoice page arrives on Day 12). When true, it would include `${AUTH_URL}/invoice/${publicId}`.
+
+**Resend onboarding sender limitation.** With the default sender `onboarding@resend.dev`, Resend's free tier only delivers to the email address of your Resend account, unless you verify your own domain. So real-email tests must use your own Resend account email as the client email. For production, verify your domain in Resend and set `EMAIL_FROM` to your verified domain address.
+
+**Pages & UI.**
+- Invoice detail page: DRAFT shows "Send invoice" (dialog with recipient read-only, "Send by email" checkbox, optional message, summary); SENT shows "Mark as paid" and "Resend email"; PAID shows a green "Paid on {date}" banner and OWNER-only "Mark as unpaid".
+- Status badge uses `displayStatus`; OVERDUE shows "X days overdue" (integer math on UTC dates) with a red banner.
+- Activity timeline card shows events newest first with actor name.
+- Invoices list has status tabs (All / Draft / Sent / Paid / Overdue) with counts per tab computed via `tenantDb` (one grouped query, computed overdue counted correctly).
+- Overview has "Outstanding" (sum of SENT totals per currency, shown separately per currency) and "Overdue" (count) stat cards.
+
+**Dev seed.** `npm run dev:seed-invoices -- <orgSlug> <count> --statuses` creates invoices with a mix of DRAFT/SENT/PAID statuses and matching events (CREATED, SENT, PAID) so the timeline and status tabs show data.
+
+**Tests.** `src/tests/integration/invoice-lifecycle.test.ts` (15 cases) cover send/resend/mark-paid/revert, concurrency, idempotency, rate limiting, email failure fallback, forged-field rejection, computed OVERDUE, tenant-scoped events, and per-currency Outstanding sums. `src/tests/invoice-status.test.ts` covers the transition table. `src/tests/email-templates.test.ts` covers HTML escaping, amounts, and the no-link flag. `src/tests/status-validators.test.ts` covers send/mark-paid form validation.
+
 ### Running tests
 
 | Script | Description |
@@ -393,7 +465,7 @@ Open http://localhost:3000 — the landing page shows system status via a server
 npm run db:studio
 ```
 
-Open http://localhost:5555 and confirm all 7 tables exist: `User`, `Organization`, `Membership`, `Invitation`, `Client`, `Invoice`, `InvoiceItem`.
+Open http://localhost:5555 and confirm all 8 tables exist: `User`, `Organization`, `Membership`, `Invitation`, `Client`, `Invoice`, `InvoiceItem`, `InvoiceEvent`.
 
 ## Design decisions
 
@@ -404,6 +476,14 @@ Open http://localhost:5555 and confirm all 7 tables exist: `User`, `Organization
 - **`OVERDUE` is computable** (`status = SENT && dueDate < now()`) rather than stored.
 - **Prisma 7.10.1** with driver adapter (`@prisma/adapter-pg`) for serverless/Vercel compatibility. Schema URL moved to `prisma/prisma.config.ts` per Prisma 7.10+ requirements.
 - **Prisma singleton** cached on `globalThis` only in non-production to prevent multiple clients during hot reload.
+
+## Interview talking points
+
+- **Why conditional updates instead of locks?** A conditional `updateMany({ where: { id, status: <expected> } })` is atomic at the database level. If two requests race, only one matches the expected status and updates the row; the other gets `count: 0` and returns `STALE_STATUS`. This avoids holding locks, works across serverless instances, and requires no coordination layer.
+- **Why compute OVERDUE instead of storing it?** An invoice's overdue status depends on the current date, which changes every day. Storing it would require a cron job to flip statuses at midnight (which we explicitly don't want on Day 8). Computing it on read (`status = SENT && dueDate < today`) is always correct, needs no background job, and keeps the stored status enum clean.
+- **Why is the recipient never taken from the client?** If the form could specify the recipient email, anyone with an account could use the app as a spam relay (send arbitrary content to arbitrary addresses). Loading the recipient from the stored client record server-side means the sender can only email their own clients, and the address is always the one on file.
+- **Why is `markInvoicePaid` idempotent?** Payment webhooks (Stripe, Day 11) can be delivered more than once. If the function wrote a PAID event every time, a duplicate webhook would create duplicate events and potentially double-count. Returning `{ ok: true, alreadyPaid: true }` on the second call makes retries safe.
+- **Why integer minor units?** Floating-point arithmetic can't represent all decimal values exactly (0.1 + 0.2 ≠ 0.3). Storing and computing in integer pence/cents avoids rounding errors entirely, which matters for financial data.
 
 ## npm scripts
 
@@ -420,7 +500,7 @@ Open http://localhost:5555 and confirm all 7 tables exist: `User`, `Organization
 | `npm run db:studio` | Open Prisma Studio |
 | `npm run db:generate` | Generate Prisma Client |
 | `npm run dev:add-member` | Dev-only: create/update a membership in an org |
-| `npm run dev:seed-invoices` | Dev-only: seed draft invoices with line items in an org |
+| `npm run dev:seed-invoices` | Dev-only: seed invoices with line items (and events with `--statuses`) in an org |
 
 ## Roadmap (15 days)
 
@@ -433,8 +513,8 @@ Open http://localhost:5555 and confirm all 7 tables exist: `User`, `Organization
 | 5 | Team invite flow (create, token, email via Resend, accept, pending management) | Done |
 | 6 | Clients CRUD (list, search, pagination, create, edit, delete) | Done |
 | 7 | Invoices + line items + GBP/USD/EUR + VAT | Done |
-| 8 | @react-pdf/renderer invoice PDF generation | |
-| 9 | Invoice status transitions (SENT → PAID → OVERDUE) | |
+| 8 | Invoice status lifecycle (DRAFT→SENT→PAID, OVERDUE, email, timeline) | Done |
+| 9 | @react-pdf/renderer invoice PDF generation | |
 | 10 | Invoice emailing via Resend | |
 | 11 | Organization settings, billing portal | |
 | 12 | Advanced filtering, search, pagination | |
