@@ -10,8 +10,8 @@ Multi-tenant B2B Invoice SaaS — Day 1 of a 15-day build.
 - Clients CRUD — Day 6
 - Invoices + line items + GBP/USD/EUR + VAT — Day 7
 - Invoice status lifecycle + email + timeline — Day 8
-- @react-pdf/renderer — Day 9
-- Stripe (test mode) — Day 11
+- @react-pdf/renderer invoice PDF generation — Day 9
+- Stripe (test mode) — Day 10
 - Resend — Day 5
 - Zod — Day 2
 - Recharts — Day 12
@@ -144,6 +144,19 @@ Integration tests (`src/tests/integration/isolation.test.ts`, 12 cases) run agai
 24. Concurrency: two simultaneous `acceptInviteAction` calls for the same invite produce exactly one acceptance and exactly one `Membership`, no unhandled error.
 25. A user accepting an invite for Org B gains NO access to Org A (`resolveOrgAccess` still returns `not_member`).
 26. Email sender failure: invitation is still created, result contains `emailSent: false` with the one-time link.
+
+### Invoice PDF (Day 9)
+
+29. OWNER and MEMBER of Org A can GET `/dashboard/orgA/invoices/<id>/pdf`: 200 `Content-Type: application/pdf`, body starts with `%PDF-`, size > 1 KB, `Content-Disposition: attachment; filename="INV-NNNN.pdf"`; `?inline=1` switches to `inline`, any other `?inline=` value is ignored.
+30. Unauthenticated → 401 `{ error: "UNAUTHENTICATED" }`; stale session (user deleted) → 401; non-member → 404 `{ error: "NOT_FOUND" }` (same body as a nonexistent invoice id — org existence is never revealed); Org A user requesting Org B's invoice id → 404, no data.
+31. Forged `orgId`/`total`/`currency`/`status` query parameters change nothing — only the org slug and invoice id from the URL path are used.
+32. DRAFT, SENT, PAID and OVERDUE (SENT with past due date) invoices all render.
+33. A 50-item invoice renders multi-page (>1 `/Type /Page` in the PDF buffer); the table header repeats and rows never split across pages.
+34. Per-currency invoices (GBP/USD/EUR) render; the formatted total matches `formatMoney(calcTotals(...).total, currency)`.
+35. Rate limit: 30 PDF downloads per user per minute; the 31st gets 429 with `Retry-After`.
+36. Mocking `renderToBuffer` to throw returns 500 `{ error: "PDF_FAILED" }` with no stack trace in the body.
+37. Settings billing details: OWNER updates succeed (only `legalName`/`address`/`vatNumber`/`contactEmail`/`phone` change); MEMBER gets `FORBIDDEN`; non-member gets `NOT_FOUND`; a forged `orgId` in formData is ignored; invalid VAT/email rejected.
+38. Another org's billing details (legal name, address) never appear in Org A's PDF model or rendered PDF.
 
 ### Clients (Day 6)
 
@@ -358,7 +371,24 @@ Nothing else is allowed (no SENT→DRAFT, no DRAFT→PAID).
 
 **Tests.** `src/tests/integration/invoice-lifecycle.test.ts` (15 cases) cover send/resend/mark-paid/revert, concurrency, idempotency, rate limiting, email failure fallback, forged-field rejection, computed OVERDUE, tenant-scoped events, and per-currency Outstanding sums. `src/tests/invoice-status.test.ts` covers the transition table. `src/tests/email-templates.test.ts` covers HTML escaping, amounts, and the no-link flag. `src/tests/status-validators.test.ts` covers send/mark-paid form validation.
 
-### Running tests
+### Invoice PDF (Day 9)
+
+**Architecture.** Three layers, each with a single responsibility:
+
+1. **`src/lib/invoice-pdf-model.ts`** — Pure builder (`buildInvoicePdfModel`). Takes already-guarded org/client/invoice rows, returns ONLY preformatted display strings. No React, no DB, no business logic beyond formatting. Amounts are recomputed server-side with `calcTotals` from stored items — nothing from the client is trusted. All text is sanitized (control chars, zero-width chars, absurd whitespace, hard-capped lengths). Filename is built only from the invoice number (`^INV-\d{4,}\.pdf$`), never from client/org names.
+2. **`src/lib/pdf/InvoiceDocument.tsx`** — React-PDF component. A4, professional layout: seller block + INVOICE title, status label (PAID stamp / DRAFT / OVERDUE), Bill to, dates, line items table with repeating header, subtotal/VAT/total block, notes, footer with page numbers. Noto Sans (OFL) bundled under `src/assets/fonts/` and registered via `Font.register` with a filesystem path — no network font fetching at runtime.
+3. **`src/app/dashboard/[orgSlug]/invoices/[invoiceId]/pdf/route.ts`** — Guarded route handler. `GET` only; `runtime: "nodejs"`, `dynamic: "force-dynamic"`. Guard runs itself (`getSessionUser` → `resolveOrgAccess` with `invoice:read`), invoice loaded through `tenantDb(ctx.org.id)` with items+client (404 = same for missing and foreign), org billing details via `db.organization.findUnique` with a select (Organization is the tenant root, not `tenantDb`-scoped). Renders with `renderToBuffer`, returns `Response` with `Content-Type: application/pdf`, `Content-Disposition: attachment/inline (?inline=1 whitelist)`, `Cache-Control: private, no-store`, `X-Content-Type-Options: nosniff`, `Content-Length`. Rate limit: 30 downloads/user/min (429 + `Retry-After`). Errors → 500 `PDF_FAILED` with no stack trace. DRAFT invoices downloadable.
+
+**Why the model is separate and pure.** The PDF must never disagree with the screen. By recomputing amounts with `calcTotals` + `formatMoney` on the server from stored items, and formatting dates/addresses through shared helpers, the PDF and the UI always show identical numbers. A pure, unit-tested model means the formatting logic can be tested without a database or React renderer.
+
+**Rate limit.** In-memory sliding window (30/user/min). Production should use Redis/Upstash.
+
+**Headers.** `Cache-Control: private, no-store`, `X-Content-Type-Options: nosniff`. `X-Frame-Options: DENY` (from global headers) only affects iframes; opening `?inline=1` in a new tab works fine. PDFs are never embedded in iframes.
+
+**401 / 404 / 403 policy.** Unauthenticated → 401 `UNAUTHENTICATED`. Non-member or cross-org → 404 `NOT_FOUND` (identical body to a missing invoice — org existence is never revealed). Member with insufficient role → 403 `FORBIDDEN`.
+
+**Tests.** `src/tests/invoice-pdf-model.test.ts` (pure model, 17 cases) and `src/tests/integration/invoice-pdf.test.ts` (10 integration cases on Neon `test` branch) cover totals/rounding, currency formatting, multi-page, control-character stripping, filename regex, 401/404/403 policy, forged query params, rate limiting, renderer failure, billing-details settings, and cross-org non-leakage.
+
 
 | Script | Description |
 |---|---|
@@ -467,6 +497,25 @@ npm run db:studio
 
 Open http://localhost:5555 and confirm all 8 tables exist: `User`, `Organization`, `Membership`, `Invitation`, `Client`, `Invoice`, `InvoiceItem`, `InvoiceEvent`.
 
+## Vercel deployment
+
+1. Import `github.com/the-abrar/invoiceflow` under your **personal** Vercel account. Framework preset: Next.js.
+2. Add environment variables from your `.env` (do not paste values in chat):
+   - `DATABASE_URL` (pooled, main Neon branch)
+   - `DIRECT_URL` (main branch)
+   - `AUTH_SECRET`, `AUTH_URL` (set `AUTH_URL` to the live URL after the first deploy, then redeploy)
+   - `AUTH_TRUST_HOST=true`
+   - `RESEND_API_KEY`
+   - `EMAIL_FROM`
+   - `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET`: leave empty for now (Day 10+)
+3. Do NOT add `TEST_*` variables.
+4. `postinstall` runs `prisma generate`; the build does not need a DB connection.
+5. The PDF route works on Vercel: `@react-pdf/renderer` is externalized via `serverExternalPackages`, fonts are traced via `outputFileTracingIncludes`, and the route uses the `nodejs` runtime.
+6. After the first deploy, set `AUTH_URL` to your live URL and redeploy.
+7. Verify the production DB is the **main** Neon branch with all migrations applied (`prisma migrate deploy` against the main DATABASE_URL).
+
+Live URL: `https://invoiceflow.vercel.app` (placeholder — update after first deploy)
+
 ## Design decisions
 
 - **Money stored as integer minor units** (pence/cents), never floats — avoids rounding errors.
@@ -484,6 +533,12 @@ Open http://localhost:5555 and confirm all 8 tables exist: `User`, `Organization
 - **Why is the recipient never taken from the client?** If the form could specify the recipient email, anyone with an account could use the app as a spam relay (send arbitrary content to arbitrary addresses). Loading the recipient from the stored client record server-side means the sender can only email their own clients, and the address is always the one on file.
 - **Why is `markInvoicePaid` idempotent?** Payment webhooks (Stripe, Day 11) can be delivered more than once. If the function wrote a PAID event every time, a duplicate webhook would create duplicate events and potentially double-count. Returning `{ ok: true, alreadyPaid: true }` on the second call makes retries safe.
 - **Why integer minor units?** Floating-point arithmetic can't represent all decimal values exactly (0.1 + 0.2 ≠ 0.3). Storing and computing in integer pence/cents avoids rounding errors entirely, which matters for financial data.
+
+### Invoice PDF talking points
+
+- **Why generate PDFs server-side?** Client-side PDF generation would expose amounts and business logic to the browser, and would require shipping a heavy PDF library to the client bundle. Server-side generation keeps the rendering logic trusted, lets us recompute amounts from the database (never trusting the client), and avoids CORS/font/network issues in the browser.
+- **Why do PDF and UI share `formatMoney`/`calcTotals`?** So the PDF and the screen can never disagree. Both compute totals from the same stored items using the same integer-minor-unit math and the same currency formatting.
+- **Why do route handlers need their own guard?** Layouts and middleware don't re-run on client-side navigation, and middleware can't access the request body. Every page, server action, and route handler must call `requireOrgAction`/`getSessionUser` itself. Route handlers return `Response` objects (no `NEXT_REDIRECT`), so they handle 401/404/403 directly.
 
 ## npm scripts
 
@@ -514,8 +569,8 @@ Open http://localhost:5555 and confirm all 8 tables exist: `User`, `Organization
 | 6 | Clients CRUD (list, search, pagination, create, edit, delete) | Done |
 | 7 | Invoices + line items + GBP/USD/EUR + VAT | Done |
 | 8 | Invoice status lifecycle (DRAFT→SENT→PAID, OVERDUE, email, timeline) | Done |
-| 9 | @react-pdf/renderer invoice PDF generation | |
-| 10 | Invoice emailing via Resend | |
+| 9 | @react-pdf/renderer invoice PDF generation | Done |
+| 10 | Stripe subscription checkout (Pro plan, test mode) | |
 | 11 | Organization settings, billing portal | |
 | 12 | Advanced filtering, search, pagination | |
 | 13 | Audit log, activity feed | |
