@@ -23,6 +23,11 @@ enum Plan {
   PRO
 }
 
+enum StripeEventOutcome {
+  PROCESSED
+  IGNORED
+}
+
 enum InvoiceStatus {
   DRAFT
   SENT
@@ -57,7 +62,14 @@ model Organization {
   nextInvoiceNumber    Int            @default(1) // atomic per-org invoice number counter
   stripeCustomerId     String?        @unique
   stripeSubscriptionId String?        @unique
-  createdAt            DateTime       @default(now())
+  // Stripe subscription lifecycle, updated ONLY by signature-verified webhooks
+  // (Day 11) or the dev helper `dev:set-plan`. Never from redirect URLs or
+  // client input.
+  planEventAt            DateTime?    // event.created of the last applied plan-affecting event
+  stripeSubscriptionStatus String?   // last verified Subscription.status
+  currentPeriodEnd       DateTime?    // current billing period end (from the subscription's items)
+  cancelAtPeriodEnd      Boolean      @default(false)
+  createdAt              DateTime     @default(now())
   // Optional seller details printed on invoices. All optional so existing
   // orgs keep working; the PDF omits unset fields instead of printing
   // "undefined"/"null".
@@ -185,4 +197,21 @@ model InvoiceEvent {
   invoice    Invoice    @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
 
   @@index([orgId, invoiceId, createdAt])
+}
+
+// Platform-level audit table written only by the Stripe webhook handler
+// (src/app/api/webhooks/stripe/route.ts) and never by tenant-scoped code.
+// `orgId` is a plain column with NO foreign key so audit rows survive org
+// deletion. This table is intentionally NOT tenantDb-scoped.
+model StripeEvent {
+  id           String              @id // the Stripe event id (evt_...), NOT a cuid
+  type         String
+  orgId        String?             // plain column, no FK: audit rows survive org deletion
+  outcome      StripeEventOutcome
+  reason       String?             // short, non-sensitive (e.g. "no_org_metadata", "stale_event")
+  eventCreatedAt DateTime          // from event.created
+  processedAt    DateTime @default(now())
+
+  @@index([orgId])
+  @@index([processedAt])
 }
