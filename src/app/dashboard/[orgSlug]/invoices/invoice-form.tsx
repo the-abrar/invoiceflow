@@ -9,7 +9,7 @@
 // Money is posted as human-readable strings plus one hidden JSON `items`
 // field; the server re-parses and recomputes everything.
 
-import { useActionState, useCallback, useState } from "react";
+import { useActionState, useCallback, useState, useEffect } from "react";
 import {
   addDays,
   calcTotals,
@@ -24,6 +24,7 @@ import {
   toDateInputValue,
 } from "@/lib/money";
 import { FormField, SubmitButton } from "@/components/FormField";
+import { UpgradeModal } from "@/components/UpgradeModal";
 import { InvoiceLineItems } from "@/app/dashboard/[orgSlug]/invoices/invoice-line-items";
 import { createInvoiceAction, updateInvoiceAction } from "./actions";
 
@@ -34,6 +35,15 @@ type LineItem = {
   unitAmountStr: string; // major units as typed by the user
 };
 type LineItemPatch = { description?: string; quantity?: number; unitAmountStr?: string };
+
+interface InvoiceUsage {
+  used: number;
+  limit: number | null;
+  remaining: number | null;
+  period: string;
+  resetsOn: Date;
+  allowed: boolean;
+}
 
 interface InvoiceFormProps {
   mode: "create" | "edit";
@@ -51,6 +61,8 @@ interface InvoiceFormProps {
     notes: string | null;
     items: { description: string; quantity: number; unitAmount: number }[];
   } | null;
+  usage?: InvoiceUsage;
+  role?: "OWNER" | "MEMBER";
 }
 
 export function InvoiceForm({
@@ -60,6 +72,8 @@ export function InvoiceForm({
   defaultCurrency,
   todayInputValue,
   invoice,
+  usage,
+  role = "MEMBER",
 }: InvoiceFormProps) {
   const serverAction =
     mode === "create"
@@ -67,6 +81,25 @@ export function InvoiceForm({
       : updateInvoiceAction.bind(null, orgSlug, invoice!.id);
 
   const [state, formAction, isPending] = useActionState(serverAction, null);
+  const [modalOpen, setModalOpen] = useState(false);
+
+  // Open the upgrade modal when the server returns LIMIT_REACHED. The form's
+  // React state lives above the modal, so the user's entered data is preserved.
+  useEffect(() => {
+    if (state?.error === "LIMIT_REACHED") {
+      setModalOpen(true);
+    }
+  }, [state?.error]);
+
+  const isFree = usage && usage.limit !== null;
+  const atLimit = isFree && usage.used >= (usage.limit ?? 0);
+
+  const limitHint =
+    isFree && usage.limit != null
+      ? `You've used ${usage.used} of ${usage.limit} invoices this month.`
+      : undefined;
+
+  const isCreate = mode === "create";
 
   const [items, setItems] = useState<LineItem[]>(
     invoice
@@ -145,7 +178,13 @@ export function InvoiceForm({
   }
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-4 bg-white p-6 rounded-lg border border-gray-100 shadow-sm">
+    <>
+      {atLimit && (
+        <div className="mb-4 bg-amber-50 border border-amber-200 text-amber-800 rounded-md p-3 text-sm">
+          {limitHint} Upgrade to Pro to create more invoices.
+        </div>
+      )}
+      <form onSubmit={handleSubmit} className="space-y-4 bg-white p-6 rounded-lg border border-gray-100 shadow-sm">
       <h2 className="text-lg font-bold text-gray-800">{mode === "create" ? "New invoice" : "Edit invoice"}</h2>
 
       {state?.ok && state?.message && (
@@ -317,7 +356,21 @@ export function InvoiceForm({
         </dl>
       </div>
 
-      <SubmitButton loading={isPending}>{mode === "create" ? "Create invoice" : "Update invoice"}</SubmitButton>
+      <SubmitButton loading={isPending} disabled={isPending || atLimit}>
+        {mode === "create" ? "Create invoice" : "Update invoice"}
+      </SubmitButton>
     </form>
+
+    {isCreate && isFree && modalOpen && (
+      <UpgradeModal
+        open={modalOpen}
+        onClose={() => setModalOpen(false)}
+        orgSlug={orgSlug}
+        used={usage.used}
+        limit={usage.limit ?? 0}
+        role={role}
+      />
+    )}
+    </>
   );
 }

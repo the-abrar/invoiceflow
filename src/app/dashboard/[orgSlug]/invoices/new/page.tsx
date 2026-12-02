@@ -1,6 +1,7 @@
 import { requirePermission } from "@/lib/tenant";
 import { tenantDb } from "@/lib/tenant-db";
 import { db } from "@/lib/db";
+import { getUsage } from "@/lib/plan-limits";
 import Forbidden from "@/components/Forbidden";
 import { PageHeader } from "@/components/PageHeader";
 import Link from "next/link";
@@ -24,12 +25,17 @@ export default async function NewInvoicePage({ params }: PageProps) {
   }
 
   const orgId = guard.org.id;
-  const [clients, org] = await Promise.all([
-    (    tenantDb(orgId).client.findMany({
+  const role = guard.role;
+  const plan = guard.org.plan as "FREE" | "PRO";
+  const now = new Date();
+
+  const [clients, org, usage] = await Promise.all([
+    (tenantDb(orgId).client.findMany({
       select: { id: true, name: true },
       orderBy: { name: "asc" },
     })) as Promise<{ id: string; name: string }[]>,
     db.organization.findUnique({ where: { id: orgId }, select: { defaultCurrency: true } }),
+    getUsage({ orgId, plan, now }),
   ]);
 
   return (
@@ -38,12 +44,20 @@ export default async function NewInvoicePage({ params }: PageProps) {
         title="New invoice"
         subtitle="Create a draft invoice for a client in this organization"
       />
+      {plan === "FREE" && !usage.allowed && (
+        <div className="mb-4 bg-amber-50 border border-amber-200 text-amber-800 rounded-md p-3 text-sm">
+          You&apos;ve used {usage.used} of {usage.limit} invoices this month. The limit resets on the first day of the next
+          month.
+        </div>
+      )}
       <InvoiceForm
         mode="create"
         orgSlug={orgSlug}
         clients={clients}
         defaultCurrency={(org?.defaultCurrency ?? "GBP") as "GBP" | "USD" | "EUR"}
         todayInputValue={toDateInputValue(startOfTodayUTC())}
+        usage={usage}
+        role={role}
       />
       <Link
         href={`/dashboard/${orgSlug}/invoices`}

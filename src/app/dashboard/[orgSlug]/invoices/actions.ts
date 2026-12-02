@@ -9,7 +9,7 @@
 import { requireOrgAction } from "@/lib/tenant";
 import { tenantDb } from "@/lib/tenant-db";
 import { db } from "@/lib/db";
-import { assertCanCreateInvoice } from "@/lib/plan-limits";
+import { consumeInvoiceQuota, QuotaExceededError } from "@/lib/plan-limits";
 import {
   parseInvoiceFormData,
   validateInvoiceFormData,
@@ -21,9 +21,14 @@ import { redirect } from "next/navigation";
 export type InvoiceActionState = {
   fieldErrors?: Record<string, string[]>;
   message?: string;
-  error?: "UNAUTHENTICATED" | "NOT_FOUND" | "FORBIDDEN" | "NOT_EDITABLE" | "NOT_DELETABLE";
+  error?: "UNAUTHENTICATED" | "NOT_FOUND" | "FORBIDDEN" | "NOT_EDITABLE" | "NOT_DELETABLE" | "LIMIT_REACHED";
   ok?: boolean;
   invoiceId?: string;
+  // LIMIT_REACHED payload
+  used?: number;
+  limit?: number | null;
+  resetsOn?: Date;
+  canUpgrade?: boolean;
 };
 
 const ERROR_MESSAGE: Record<string, string> = {
@@ -69,11 +74,6 @@ export async function createInvoiceAction(
 
   const orgId = guard.ctx.org.id;
 
-  const planLimit = await assertCanCreateInvoice();
-  if (!planLimit.ok) {
-    return { ok: false, message: planLimit.message };
-  }
-
   const parsed = parseInvoiceFormData(formData);
   if (!parsed.ok) {
     return { fieldErrors: fieldErrorsFromResult(parsed) };
@@ -103,13 +103,20 @@ export async function createInvoiceAction(
     invoiceId = await db.$transaction(async (tx) => {
       // Atomic per-org invoice number counter. The raw Organization write is
       // intentional: it is the only place Day 7 writes outside tenantDb, and
-      // orgId always comes from the guard result.
+      // orgId always comes from the guard result. The update row-locks the
+      // Organization row, which serializes concurrent creates for the same org.
       const org = await tx.organization.update({
         where: { id: orgId },
         data: { nextInvoiceNumber: { increment: 1 } },
-        select: { nextInvoiceNumber: true },
+        select: { nextInvoiceNumber: true, plan: true },
       });
       const number = org.nextInvoiceNumber - 1;
+      const plan = org.plan as "FREE" | "PRO";
+
+      // Consume one invoice quota slot inside the same transaction. For FREE
+      // orgs this throws QuotaExceededError when the limit is reached, rolling
+      // back the whole transaction (the number counter is not burned).
+      await consumeInvoiceQuota(tx, { orgId, plan });
 
       const created = (await tenantDb(orgId, tx).invoice.create({
         data: {
@@ -148,6 +155,16 @@ export async function createInvoiceAction(
       return created.id;
     });
   } catch (error) {
+    if (error instanceof QuotaExceededError) {
+      return {
+        ok: false,
+        error: "LIMIT_REACHED",
+        used: error.used,
+        limit: error.limit,
+        resetsOn: error.resetsOn,
+        canUpgrade: guard.ctx.role === "OWNER",
+      };
+    }
     if (isPrismaErrorCode(error, "P2002")) {
       return { message: "Could not allocate an invoice number, please try again." };
     }

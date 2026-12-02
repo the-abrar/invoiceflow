@@ -1,5 +1,6 @@
 import { requireOrgPage } from "@/lib/tenant";
 import { tenantDb } from "@/lib/tenant-db";
+import { getUsage } from "@/lib/plan-limits";
 import Forbidden from "@/components/Forbidden";
 import { PageHeader } from "@/components/PageHeader";
 import { StatCard } from "@/components/StatCard";
@@ -27,6 +28,8 @@ export default async function OverviewPage({ params }: PageProps) {
   const orgId = org.id;
   const now = new Date();
   const today = startOfTodayUTC(now);
+  const plan = org.plan as "FREE" | "PRO";
+  const usage = await getUsage({ orgId, plan, now });
 
   const billing = await db.organization.findUnique({
     where: { id: orgId },
@@ -80,6 +83,7 @@ export default async function OverviewPage({ params }: PageProps) {
       />
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-6 gap-4 mb-8">
+        <StatCard label="Plan" value={plan} hint={plan === "FREE" ? `Invoice limit: ${usage.used} of ${usage.limit} this month` : "Unlimited invoices per month"} />
         <StatCard label="Members" value={memberCount} hint="Team members in this org" />
         <StatCard label="Pending invites" value={pendingCount} hint="AcceptedAt null, not expired" />
         <StatCard label="Clients" value={clientCount} hint="Clients in this organization" />

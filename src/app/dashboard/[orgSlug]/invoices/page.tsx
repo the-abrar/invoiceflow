@@ -1,5 +1,6 @@
 import { requirePermission } from "@/lib/tenant";
 import { tenantDb } from "@/lib/tenant-db";
+import { getUsage } from "@/lib/plan-limits";
 import { getInvoicesForOrg } from "@/app/dashboard/[orgSlug]/invoices/loader";
 import { InvoiceDeleteDialog } from "@/app/dashboard/[orgSlug]/invoices/invoice-delete-dialog";
 import Forbidden from "@/components/Forbidden";
@@ -64,6 +65,10 @@ export default async function InvoicesPage({ params, searchParams }: PageProps) 
   }
 
   const orgId = guard.org.id;
+  const plan = guard.org.plan as "FREE" | "PRO";
+  const now = new Date();
+  const usage = await getUsage({ orgId, plan, now });
+  const isFree = plan === "FREE";
   const p = await searchParams;
   const rawQ = p.q ?? "";
   const rawStatus = p.status ?? "all";
@@ -155,6 +160,12 @@ export default async function InvoicesPage({ params, searchParams }: PageProps) 
       {flashCreated && (
         <div className="max-w-2xl mb-4 bg-green-50 border border-green-200 text-green-800 rounded-md p-3 text-sm">
           Invoice created.
+        </div>
+      )}
+
+      {isFree && usage.limit != null && usage.used > 0 && (
+        <div className="max-w-2xl mb-4 bg-blue-50 border border-blue-200 text-blue-800 rounded-md p-3 text-sm">
+          {usage.used} of {usage.limit} invoices used this month {usage.allowed ? "" : "(limit reached)"}.
         </div>
       )}
 
