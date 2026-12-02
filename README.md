@@ -12,6 +12,7 @@ Multi-tenant B2B Invoice SaaS — Day 1 of a 15-day build.
 - Invoice status lifecycle + email + timeline — Day 8
 - @react-pdf/renderer invoice PDF generation — Day 9
 - Stripe (test mode) — Day 10
+- Stripe webhooks (plan sync) — Day 11
 - Resend — Day 5
 - Zod — Day 2
 - Recharts — Day 12
@@ -616,6 +617,128 @@ Integration tests (`src/tests/integration/billing.test.ts`, 15 cases) run agains
 - **Why idempotency keys?** Two rapid clicks must not create two Stripe Customers or two Checkout Sessions. A key derived from `orgId` makes customer creation idempotent.
 - **Why test-mode-only?** Live keys are refused at the helper level so the portfolio can never accidentally hit real Stripe production.
 
+## Stripe webhooks (Day 11)
+
+Day 11 keeps `Organization.plan` in sync with Stripe subscriptions using signature-verified webhooks. Test mode only; no public invoice page and no client-side payment handling (those are Day 12).
+
+### Flow diagram (ASCII)
+
+```
+Stripe (test mode)
+     |
+     v  HTTPS POST (stripe-signature header)
++---------------+
+| /api/webhooks |  GET / other -> 405
+|   /stripe     |  body > ~1 MB -> 413
++---------------+
+     |
+     v  read RAW body (req.text()), never req.json() first
+verify signature with constructEvent(raw, signature, STRIPE_WEBHOOK_SECRET)
+     |  bad/missing signature -> 400 {error: "INVALID_SIGNATURE"}, nothing processed
+     |  STRIPE_WEBHOOK_SECRET missing -> 500 {error: "WEBHOOK_NOT_CONFIGURED"}
+     v  livemode == true -> 200 {received: true}, ignored (test mode only)
++--------------------------+
+|  StripeEvent insert-first|  idempotency key = Stripe event id (evt_...)
+|  (one Prisma transaction)|  P2002 (already seen) -> 200 duplicate, no double-apply
++--------------------------+
+     |
+     v  handler map by event.type
+ checkout.session.completed (mode=subscription, paid)
+   -> org = metadata.orgId / client_reference_id, cross-check customer id
+   -> plan=PRO, stripeSubscriptionId, stripeCustomerId (if missing), planEventAt
+ customer.subscription.created / updated
+   -> decideSubscriptionUpdate (status->plan, out-of-order via planEventAt,
+      old-subscription id match) -> apply or ignore
+ customer.subscription.deleted
+   -> downgrade to FREE only for the current subscription; keeps stripeCustomerId
+ invoice.payment_failed -> PROCESSED, no plan change (no emails today)
+ other -> 200, IGNORED reason "unhandled_type"
+     |
+     v  Organization.plan updated; StripeEvent row outcome set (PROCESSED/IGNORED)
+     |
+     v  200 {received: true} (Stripe stops retrying)
+     ^  processing throws -> transaction rolls back (no row), 500 (Stripe retries)
+```
+
+### Why the raw body
+
+Stripe's signature is computed over the raw request body. Calling `req.json()` first would parse/re-serialize the body and break signature verification, so the route reads `await req.text()` and verifies on that exact string. Missing or bad signature returns `400 {error: "INVALID_SIGNATURE"}` with nothing processed and no details in the body.
+
+### Why insert-first in one transaction
+
+The `StripeEvent` row is created first (insert-first idempotency). A duplicate delivery blocks on the unique `id`, then gets Prisma `P2002` and returns `200 duplicate` — exactly one application even when the same event is delivered 5 times in parallel. The handler runs inside the **same** transaction; if it throws, the whole transaction rolls back (the `StripeEvent` row disappears), the route returns `500`, and Stripe retries. Ignored events return `200` (not retryable) because there is nothing to fix.
+
+### Out-of-order protection
+
+`Organization.planEventAt` stores the `event.created` of the last applied plan-affecting event. An event strictly older than `planEventAt` is ignored as stale (`stale_event`). Equal timestamps are applied. An old subscription's late `deleted` event can never downgrade an org that already has a newer `stripeSubscriptionId` (`wrong_subscription`).
+
+### Cross-org safety
+
+Org identity comes from the verified payload (`metadata.orgId` / `client_reference_id`, falling back to `stripeCustomerId` lookup) and is cross-checked against the DB: the org must exist, and when the org has a `stripeCustomerId` it must equal the event's customer. Mismatches are `IGNORED` (`customer_mismatch`, `no_org_metadata`) with `200` and no changes.
+
+### Status-to-plan table (from `src/lib/stripe-sync.ts`)
+
+| Stripe subscription status | Plan | Notes |
+|---|---|---|
+| `active`, `trialing`, `past_due` | `PRO` | `past_due` keeps access as a grace period (UI shows a warning) |
+| `canceled`, `unpaid`, `incomplete_expired`, `paused` | `FREE` | |
+| `incomplete` | (no change) | payment not completed yet |
+| unknown | (no change) | |
+
+### No outbound Stripe calls in the handler
+
+The webhook handler (`src/lib/stripe-webhook.ts`) uses the event payload only. It never calls the Stripe API, which keeps it deterministic and fully unit-testable. The only Stripe SDK usage is signature verification in the route (`constructEvent`) and test helpers.
+
+### Test mode only
+
+Live mode is forbidden: `event.livemode === true` is ignored with `200` and logged as one short line; nothing is applied. `src/lib/stripe.ts` refuses any key that isn't `sk_test_`.
+
+### Local setup (Stripe CLI)
+
+1. `stripe login` in your own terminal and approve in the browser.
+2. In a SEPARATE terminal: `stripe listen --forward-to localhost:3000/api/webhooks/stripe`. Copy the `whsec_...` it prints into `.env` as `STRIPE_WEBHOOK_SECRET=...` yourself, then restart `npm run dev`.
+3. The CLI secret works only locally (`stripe listen` forwards to localhost).
+
+### Production webhook (Vercel)
+
+After the first deploy, in the Stripe Dashboard (**Test mode**) > Developers > Webhooks > Add endpoint `https://<live-url>/api/webhooks/stripe`, select events:
+`checkout.session.completed`, `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`, `invoice.payment_failed`. Copy that endpoint's signing secret into Vercel as `STRIPE_WEBHOOK_SECRET` (NOT the CLI's `whsec_` — the CLI secret works only locally; the dashboard endpoint secret works only for the live URL). Redeploy. The Vercel DB must be the main Neon branch with all migrations applied (`prisma migrate deploy` against the main `DATABASE_URL`).
+
+### Dev-only webhook sender
+
+`npm run dev:send-webhook -- <fixture> [orgSlug]` builds a signed fake event with `stripe.webhooks.generateTestHeaderString` using `STRIPE_WEBHOOK_SECRET` from `.env` and POSTs it to `http://localhost:3000/api/webhooks/stripe`. Fixtures: `subscription-active`, `subscription-canceled`, `bad-signature`, `duplicate`. Dev-only (refuses production), never prints the secret.
+
+### How I prove isolation (webhook cases)
+
+Integration tests (`src/tests/integration/stripe-webhook.test.ts`, 17 cases) run against the isolated Neon `test` branch with real signed payloads:
+
+1. Valid signed `checkout.session.completed` (subscription, paid) for Org A → plan PRO, `stripeSubscriptionId` and `planEventAt` stored, one `StripeEvent` row PROCESSED; Org B unchanged.
+2. Missing signature → 400; wrong signature → 400; payload tampered after signing → 400; nothing written, no stack trace or secret in bodies.
+3. Same event id twice → second returns 200 duplicate, exactly one row, plan applied once.
+4. Same event 5x in parallel → exactly one application, one row, no unhandled error, all responses 200.
+5. `customer.subscription.updated`: active → PRO; `past_due` keeps PRO; `cancel_at_period_end: true` keeps PRO and stores flag + period end; `canceled`/`unpaid`/`incomplete_expired` → FREE; `incomplete` → no change.
+6. `customer.subscription.deleted` for the current subscription → FREE, keeps `stripeCustomerId`.
+7. Old subscription's late `deleted` (different id) does NOT downgrade.
+8. Out-of-order: newer canceled then older active → older ignored as stale, plan stays FREE.
+9. Cross-org: Org A's orgId with Org B's customer → IGNORED, both unchanged; unknown orgId → IGNORED 200; no org metadata → IGNORED.
+10. `checkout.session.completed` mode payment → ignored (Day 12); `payment_status: unpaid` subscription checkout → not PRO.
+11. `livemode: true` → ignored 200, nothing changes.
+12. Unknown event type → 200, IGNORED `unhandled_type`.
+13. Atomic rollback: forced handler failure → 500, no `StripeEvent` row remains, retry succeeds.
+14. `subscription_belongs_to_other_org` → IGNORED, unique constraint respected, no crash.
+15. After webhook upgrade `createInvoiceAction` allows a 6th invoice; after downgrade the Free limit re-applies from the current counter (end to end with the real action and mocked auth).
+16. GET → 405; body over the size cap → 413.
+17. `invoice.payment_failed` → PROCESSED with no plan change.
+
+### Interview talking points
+
+- **Why do plan changes happen only from verified webhooks?** A user could craft `?checkout=success` without paying, or be redirected to another org's URL. The plan is never changed from a redirect or client input; it changes only from a signature-verified Stripe event using `metadata.orgId` (or the dev helper `dev:set-plan`).
+- **Why idempotency by event id?** Stripe can deliver the same event more than once (network retries). Inserting a `StripeEvent` row keyed by the event id first makes exactly one application win; duplicates return `200` and never re-apply.
+- **Why can Stripe events arrive out of order, and how is that handled?** `customer.subscription.updated/deleted` for the same subscription can be delivered in any order. `planEventAt` (the `event.created` of the last applied plan-affecting event) makes strictly-older events stale and ignored; the current `stripeSubscriptionId` prevents an old subscription's late `deleted` from downgrading an org that already has a newer subscription.
+- **Why is `metadata.orgId` cross-checked against the customer id?** A forged or misdirected event could name one org while carrying another org's customer. Requiring `org.stripeCustomerId === event.customer` (when the org has a customer) rejects cross-org events with `200` and no changes.
+- **Why return 500 on handler failure but 200 on ignored events?** A handler failure means the work didn't complete, so Stripe should retry (500) and the transaction rolls back so no partial `StripeEvent` row survives. An ignored event is a deliberate, final decision (unknown type, stale, wrong org) so Stripe should not retry (200).
+- **Why no outbound Stripe calls in the handler?** Using only the event payload keeps the handler deterministic, fast, and fully unit-testable without the Stripe SDK or network.
+
 ## npm scripts
 
 | Script | Description |
@@ -634,6 +757,7 @@ Integration tests (`src/tests/integration/billing.test.ts`, 15 cases) run agains
 | `npm run dev:seed-invoices` | Dev-only: seed invoices with line items (and events with `--statuses`) in an org |
 | `npm run dev:cleanup` | Dev-only: dry-run or delete (`--yes`) test accounts (`test*@example.com`) |
 | `npm run dev:set-plan` | Dev-only: set an org's plan directly (`FREE|PRO`) for pre-webhook testing |
+| `npm run dev:send-webhook` | Dev-only: POST a signed fake Stripe webhook fixture to the local route |
 | `npm run stripe:setup` | Dev-only: create/find the Stripe Pro product+price and write `STRIPE_PRO_PRICE_ID` to `.env` |
 
 ## Roadmap (15 days)
@@ -650,11 +774,11 @@ Integration tests (`src/tests/integration/billing.test.ts`, 15 cases) run agains
 | 8 | Invoice status lifecycle (DRAFT→SENT→PAID, OVERDUE, email, timeline) | Done |
 | 9 | @react-pdf/renderer invoice PDF generation | Done |
 | 10 | Stripe subscription checkout (Pro plan, test mode) | Done |
-| 11 | Organization settings, billing portal | |
-| 12 | Advanced filtering, search, pagination | |
-| 13 | Audit log, activity feed | |
-| 14 | Performance optimization, caching | |
-| 15 | Production hardening, monitoring, launch | |
+| 11 | Stripe webhooks — keep Organization.plan in sync with verified Stripe subscription events | Done |
+| 12 | Public invoice page + client invoice payments (checkout.session.completed mode=payment) | |
+| 13 | Organization settings, billing portal | |
+| 14 | Advanced filtering, search, pagination | |
+| 15 | Audit log, activity feed, performance, production hardening, launch | |
 
 ## License
 
