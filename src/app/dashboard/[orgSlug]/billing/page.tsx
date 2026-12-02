@@ -4,6 +4,8 @@ import Forbidden from "@/components/Forbidden";
 import { PageHeader } from "@/components/PageHeader";
 import { UpgradeToProButton } from "./upgrade-button";
 import { ManagePortalButton } from "./portal-button";
+import { CheckoutStatusPoller } from "./checkout-status-poller";
+import { db } from "@/lib/db";
 import Link from "next/link";
 
 type CheckoutParam = "success" | "cancelled" | null;
@@ -23,6 +25,14 @@ function checkoutParam(raw: string | undefined): CheckoutParam {
   return null;
 }
 
+function formatDate(value: Date | string): string {
+  return new Date(value).toLocaleDateString(undefined, {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  });
+}
+
 export default async function BillingPage({ params, searchParams }: PageProps) {
   const { orgSlug } = await params;
   const guard = await requirePermission(orgSlug, "billing:manage");
@@ -34,7 +44,21 @@ export default async function BillingPage({ params, searchParams }: PageProps) {
   const flash = checkoutParam(checkout);
 
   const orgId = guard.org.id;
-  const plan = guard.org.plan as "FREE" | "PRO";
+  const org = await db.organization.findUnique({
+    where: { id: orgId },
+    select: {
+      plan: true,
+      stripeCustomerId: true,
+      stripeSubscriptionStatus: true,
+      currentPeriodEnd: true,
+      cancelAtPeriodEnd: true,
+    },
+  });
+  if (!org) {
+    return <Forbidden orgSlug={orgSlug} />;
+  }
+
+  const plan = org.plan as "FREE" | "PRO";
   const isTestKey = process.env.STRIPE_SECRET_KEY?.startsWith("sk_test_") ?? false;
 
   const usage = await getUsage({ orgId, plan });
@@ -45,13 +69,17 @@ export default async function BillingPage({ params, searchParams }: PageProps) {
   const resetsOn = new Date(usage.resetsOn);
   const resetsLabel = `${resetsOn.getUTCDate()} ${monthNames[resetsOn.getUTCMonth()]} ${resetsOn.getUTCFullYear()}`;
 
+  const isPastDue = org.stripeSubscriptionStatus === "past_due";
+  const isCancelAtPeriodEnd = org.cancelAtPeriodEnd === true;
+
   return (
     <div className="bg-slate-50 min-h-screen">
       <PageHeader title="Billing" subtitle="Subscription and invoices" />
 
       {flash === "success" && (
         <div className="max-w-2xl mb-6 bg-blue-50 border border-blue-200 text-blue-800 rounded-md p-3 text-sm">
-          <p>Thanks! Your plan updates in a few seconds once Stripe confirms. Refresh if it still shows Free.</p>
+          <p>Thanks! Your plan updates in a few seconds once Stripe confirms.</p>
+          <CheckoutStatusPoller plan={plan} />
           <Link
             href={`/dashboard/${orgSlug}/billing`}
             className="mt-2 inline-flex items-center gap-1 text-blue-600 text-sm hover:underline"
@@ -110,6 +138,20 @@ export default async function BillingPage({ params, searchParams }: PageProps) {
           ) : (
             <>
               <p className="text-sm text-gray-600">Pro plan active — unlimited invoices per month.</p>
+              {org.currentPeriodEnd && (
+                <p className="text-sm text-gray-500 mt-1">Renews on {formatDate(org.currentPeriodEnd)}.</p>
+              )}
+              {isCancelAtPeriodEnd && (
+                <div className="mt-3 bg-amber-50 border border-amber-200 text-amber-800 rounded-md p-3 text-sm">
+                  Your subscription ends on {formatDate(org.currentPeriodEnd ?? new Date())}. You keep Pro until
+                  then.
+                </div>
+              )}
+              {isPastDue && (
+                <div className="mt-3 bg-amber-50 border border-amber-200 text-amber-800 rounded-md p-3 text-sm">
+                  Payment failed. Update your payment method to keep Pro.
+                </div>
+              )}
               <p className="text-sm text-gray-500 mt-1">Invoices created this month: {usage.used}</p>
               <ManagePortalButton orgSlug={orgSlug} />
             </>

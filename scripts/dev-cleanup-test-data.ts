@@ -126,6 +126,7 @@ async function main(): Promise<void> {
   let eventCount = 0;
   let invitationCount = 0;
   let counterCount = 0;
+  let stripeEventCount = 0;
   let membershipCount = 0;
 
   if (fullOrgIdSet.size > 0) {
@@ -135,6 +136,7 @@ async function main(): Promise<void> {
     eventCount = (await db.invoiceEvent.count({ where: { orgId: { in: [...fullOrgIdSet] } } })) as number;
     invitationCount = (await db.invitation.count({ where: { orgId: { in: [...fullOrgIdSet] } } })) as number;
     counterCount = (await db.usageCounter.count({ where: { orgId: { in: [...fullOrgIdSet] } } })) as number;
+    stripeEventCount = (await db.stripeEvent.count({ where: { orgId: { in: [...fullOrgIdSet] } } })) as number;
     membershipCount = (await db.membership.count({ where: { orgId: { in: [...fullOrgIdSet] } } })) as number;
   }
 
@@ -150,6 +152,7 @@ async function main(): Promise<void> {
     console.log(`    clients: ${clientCount}`);
     console.log(`    invitations: ${invitationCount}`);
     console.log(`    usage counters: ${counterCount}`);
+    console.log(`    stripe events: ${stripeEventCount}`);
     console.log(`    memberships: ${membershipCount}`);
     console.log(`  organizations (partial, test memberships removed only): ${partialOrgs.length}`);
     console.log(`    memberships removed: ${partialMembershipCount}`);
@@ -173,6 +176,7 @@ async function main(): Promise<void> {
   await db.client.deleteMany({ where: { orgId: { in: [...fullOrgIdSet] } } });
   await db.invitation.deleteMany({ where: { orgId: { in: [...fullOrgIdSet] } } });
   await db.usageCounter.deleteMany({ where: { orgId: { in: [...fullOrgIdSet] } } });
+  await db.stripeEvent.deleteMany({ where: { orgId: { in: [...fullOrgIdSet] } } });
   await db.membership.deleteMany({ where: { orgId: { in: [...fullOrgIdSet] } } });
   await db.organization.deleteMany({ where: { id: { in: [...fullOrgIdSet] } } });
 
@@ -200,7 +204,7 @@ async function main(): Promise<void> {
   console.log(
     `dev-cleanup-test-data: deleted ${fullOrgIdSet.size} organization(s) (` +
       `invoices ${invoiceCount}, items ${itemCount}, events ${eventCount}, ` +
-      `clients ${clientCount}, invitations ${invitationCount}, counters ${counterCount}, memberships ${membershipCount}), ` +
+      `clients ${clientCount}, invitations ${invitationCount}, counters ${counterCount}, stripe events ${stripeEventCount}, memberships ${membershipCount}), ` +
       `removed test memberships from ${partialOrgs.length} organization(s) (${partialMembershipCount} memberships), ` +
       `deleted ${deletedUserCount} test user(s)`,
   );
