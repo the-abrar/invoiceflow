@@ -100,23 +100,24 @@ export async function createInvoiceAction(
 
   let invoiceId: string;
   try {
-    invoiceId = await db.$transaction(async (tx) => {
-      // Atomic per-org invoice number counter. The raw Organization write is
-      // intentional: it is the only place Day 7 writes outside tenantDb, and
-      // orgId always comes from the guard result. The update row-locks the
-      // Organization row, which serializes concurrent creates for the same org.
-      const org = await tx.organization.update({
-        where: { id: orgId },
-        data: { nextInvoiceNumber: { increment: 1 } },
-        select: { nextInvoiceNumber: true, plan: true },
-      });
-      const number = org.nextInvoiceNumber - 1;
-      const plan = org.plan as "FREE" | "PRO";
+    invoiceId = await db.$transaction(
+      async (tx) => {
+        // Atomic per-org invoice number counter. The raw Organization write is
+        // intentional: it is the only place Day 7 writes outside tenantDb, and
+        // orgId always comes from the guard result. The update row-locks the
+        // Organization row, which serializes concurrent creates for the same org.
+        const org = await tx.organization.update({
+          where: { id: orgId },
+          data: { nextInvoiceNumber: { increment: 1 } },
+          select: { nextInvoiceNumber: true, plan: true },
+        });
+        const number = org.nextInvoiceNumber - 1;
+        const plan = org.plan as "FREE" | "PRO";
 
-      // Consume one invoice quota slot inside the same transaction. For FREE
-      // orgs this throws QuotaExceededError when the limit is reached, rolling
-      // back the whole transaction (the number counter is not burned).
-      await consumeInvoiceQuota(tx, { orgId, plan });
+        // Consume one invoice quota slot inside the same transaction. For FREE
+        // orgs this throws QuotaExceededError when the limit is reached, rolling
+        // back the whole transaction (the number counter is not burned).
+        await consumeInvoiceQuota(tx, { orgId, plan });
 
       const created = (await tenantDb(orgId, tx).invoice.create({
         data: {
@@ -153,7 +154,9 @@ export async function createInvoiceAction(
       });
 
       return created.id;
-    });
+    },
+    { timeout: 30000 },
+  );
   } catch (error) {
     if (error instanceof QuotaExceededError) {
       return {

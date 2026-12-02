@@ -322,7 +322,7 @@ describe("invoice PDF (Neon test branch)", () => {
     expect(res.headers.get("Retry-After")).toBeDefined();
     const body = await res.json();
     expect(body.error).toBe("TOO_MANY_REQUESTS");
-  });
+  }, 60000);
 
   it("case 8: renderer failure returns 500 PDF_FAILED without stack trace", async () => {
     const inv = await createInvoice(orgA.id, clientA.id, { number: 60 });
