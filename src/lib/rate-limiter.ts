@@ -42,6 +42,11 @@ export function pdfRateLimit(identifier: string, now?: number): { allowed: boole
   return windowedRateLimit(identifier, 30, 60 * 1000, now);
 }
 
+// 5 Stripe Checkout starts per user per minute.
+export function checkoutRateLimit(identifier: string, now?: number): { allowed: boolean; remaining: number; resetAt: number } {
+  return windowedRateLimit(identifier, 5, 60 * 1000, now);
+}
+
 // Test-only: clears all in-memory windows so each test starts from a clean slate.
 export function resetRateLimiter(): void {
   windows.clear();
