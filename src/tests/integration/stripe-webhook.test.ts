@@ -23,15 +23,21 @@ vi.mock("next/navigation", () => ({
     throw new Error(`REDIRECT_TO:${url}`);
   }),
 }));
+// Bypass src/lib/stripe.ts (it imports `server-only`, which vitest cannot
+// resolve as a top-level package). Construct the client directly from the
+// `stripe` SDK, which makes no network calls for signature verification.
+vi.mock("@/lib/stripe", () => ({
+  getStripe: () => new Stripe("sk_test_dummy_integration_secret"),
+}));
 
-import { getStripe } from "@/lib/stripe";
+import Stripe from "stripe";
 import { db } from "@/lib/db";
 import { POST, GET } from "@/app/api/webhooks/stripe/route";
 import { auth } from "@/lib/auth";
 import { createInvoiceAction } from "@/app/dashboard/[orgSlug]/invoices/actions";
 
-const WEBHOOK_SECRET = process.env.STRIPE_WEBHOOK_SECRET!;
-const stripe = getStripe();
+const WEBHOOK_SECRET = "whsec_test_integration_secret";
+const stripe = new Stripe("sk_test_dummy_integration_secret");
 
 const mockAuth = auth as unknown as Mock;
 
