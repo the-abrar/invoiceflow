@@ -71,6 +71,20 @@ model Organization {
   clients              Client[]
   invoices             Invoice[]
   events               InvoiceEvent[]
+  usageCounters        UsageCounter[]
+}
+
+model UsageCounter {
+  id            String   @id @default(cuid())
+  orgId         String
+  period        String // UTC month key, e.g. "2026-12"
+  invoicesCreated Int     @default(0)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  org           Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+  @@unique([orgId, period])
+  @@index([orgId])
 }
 
 model Membership {
