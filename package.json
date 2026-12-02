@@ -17,6 +17,9 @@
     "dev:add-member": "tsx scripts/dev-add-member.ts",
     "dev:seed-clients": "tsx scripts/dev-seed-clients.ts",
     "dev:seed-invoices": "tsx scripts/dev-seed-invoices.ts",
+    "dev:cleanup": "tsx scripts/dev-cleanup-test-data.ts",
+    "dev:set-plan": "tsx scripts/dev-set-plan.ts",
+    "stripe:setup": "tsx scripts/stripe-setup.ts",
     "test:layout": "playwright test --config playwright.layout.config.ts",
     "postinstall": "prisma7 generate"
   },
