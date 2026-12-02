@@ -347,10 +347,12 @@ export async function processStripeEvent(
     reason = handled.reason ?? null;
     orgId = handled.orgId ?? null;
 
-    // 3. Set the final outcome on the row.
+    // 3. Set the final outcome on the row. The DB enum is uppercase
+    // (PROCESSED/IGNORED); map the lowercase outcome used in-process.
+    const dbOutcome = outcome === "processed" ? "PROCESSED" : "IGNORED";
     await prismaTx.stripeEvent.update({
       where: { id: event.id },
-      data: { outcome, reason, orgId, processedAt: now },
+      data: { outcome: dbOutcome, reason, orgId, processedAt: now },
     });
 
     return { outcome, reason: reason ?? undefined };
