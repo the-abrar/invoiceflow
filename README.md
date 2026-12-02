@@ -468,8 +468,9 @@ Then edit `.env` with:
 | `AUTH_SECRET` | Random string (generate with `npx auth secret`) |
 | `NEXTAUTH_URL` | `http://localhost:3000` |
 | `AUTH_URL` | Base URL for auth and invite links (must be set to the live URL on Vercel) |
-| `STRIPE_SECRET_KEY` | Stripe test mode secret key (Day 6) |
-| `STRIPE_WEBHOOK_SECRET` | Stripe webhook secret (Day 6) |
+| `STRIPE_SECRET_KEY` | Stripe test mode secret key (`sk_test_...`). Live keys (`sk_live_*`) are refused — this project runs in Stripe test mode only. |
+| `STRIPE_PRO_PRICE_ID` | Stripe Price id for the Pro plan (created by `npm run stripe:setup`). Required only when a billing action runs. |
+| `STRIPE_WEBHOOK_SECRET` | Stripe webhook secret (Day 11) |
 | `RESEND_API_KEY` | Resend API key (Day 5 — invitation emails) |
 | `EMAIL_FROM` | Sender address for outbound email (default: `InvoiceFlow <onboarding@resend.dev>`) |
 | `AUTH_TRUST_HOST` | `true` for Vercel deployment |
@@ -507,7 +508,7 @@ Open http://localhost:5555 and confirm all 8 tables exist: `User`, `Organization
    - `AUTH_TRUST_HOST=true`
    - `RESEND_API_KEY`
    - `EMAIL_FROM`
-   - `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET`: leave empty for now (Day 10+)
+   - `STRIPE_SECRET_KEY` (must be a Stripe **test** key `sk_test_...` — live keys are refused by the app) and `STRIPE_WEBHOOK_SECRET` (Day 11). `STRIPE_PRO_PRICE_ID` is set locally by `npm run stripe:setup` (Day 10) and added here too.
 3. Do NOT add `TEST_*` variables.
 4. `postinstall` runs `prisma generate`; the build does not need a DB connection.
 5. The PDF route works on Vercel: `@react-pdf/renderer` is externalized via `serverExternalPackages`, fonts are traced via `outputFileTracingIncludes`, and the route uses the `nodejs` runtime.
@@ -534,11 +535,86 @@ Live URL: `https://invoiceflow.vercel.app` (placeholder — update after first d
 - **Why is `markInvoicePaid` idempotent?** Payment webhooks (Stripe, Day 11) can be delivered more than once. If the function wrote a PAID event every time, a duplicate webhook would create duplicate events and potentially double-count. Returning `{ ok: true, alreadyPaid: true }` on the second call makes retries safe.
 - **Why integer minor units?** Floating-point arithmetic can't represent all decimal values exactly (0.1 + 0.2 ≠ 0.3). Storing and computing in integer pence/cents avoids rounding errors entirely, which matters for financial data.
 
+### Billing & plan limits talking points
+
+- **Why server-side quota inside the creating transaction?** Reading the plan and counter before the transaction, then writing, would let two concurrent requests both pass and exceed the limit. Doing it inside the transaction — after the row-locking `nextInvoiceNumber` increment — serializes concurrent creates for the same org and rolls back cleanly on limit reached, keeping invoice numbers gapless.
+- **Why never trust the success URL?** A user could craft `?checkout=success` without paying. The plan is never changed from a redirect; it changes only via signature-verified webhooks (Day 11) using `metadata.orgId`.
+- **Why `metadata.orgId` on both the checkout session and the subscription?** The session tells Day 11 which org paid (`client_reference_id`/`metadata`); the subscription metadata carries it forward so `customer.subscription.updated/deleted` webhooks can update the correct org.
+- **Why idempotency keys?** Two rapid clicks must not create two Stripe Customers. A key derived from `orgId` makes customer creation idempotent.
+- **Why test-mode-only?** Live keys are refused at the helper level so the portfolio can never accidentally hit real Stripe production.
+
 ### Invoice PDF talking points
 
 - **Why generate PDFs server-side?** Client-side PDF generation would expose amounts and business logic to the browser, and would require shipping a heavy PDF library to the client bundle. Server-side generation keeps the rendering logic trusted, lets us recompute amounts from the database (never trusting the client), and avoids CORS/font/network issues in the browser.
 - **Why do PDF and UI share `formatMoney`/`calcTotals`?** So the PDF and the screen can never disagree. Both compute totals from the same stored items using the same integer-minor-unit math and the same currency formatting.
 - **Why do route handlers need their own guard?** Layouts and middleware don't re-run on client-side navigation, and middleware can't access the request body. Every page, server action, and route handler must call `requireOrgAction`/`getSessionUser` itself. Route handlers return `Response` objects (no `NEXT_REDIRECT`), so they handle 401/404/403 directly.
+
+## Billing & plan limits (Day 10)
+
+Day 10 adds Stripe Checkout for the Pro plan (test mode only) plus a Free plan limit of 5 invoices per month, enforced server-side.
+
+### Env vars
+
+| Variable | Description |
+|---|---|
+| `STRIPE_SECRET_KEY` | Stripe test mode secret key (`sk_test_...`). Live keys (`sk_live_*`) are refused by `src/lib/stripe.ts` — this portfolio project runs in Stripe test mode only. |
+| `STRIPE_PRO_PRICE_ID` | Stripe Price id for the Pro plan, created by `npm run stripe:setup` and written to `.env`. Required only when a billing action runs. |
+
+### Scripts
+
+- `npm run stripe:setup` — dev-only. Creates (or reuses by `lookup_key`) the Stripe Product "InvoiceFlow Pro" and a recurring monthly Price (GBP 9.00 / `invoiceflow_pro_monthly`). Writes `STRIPE_PRO_PRICE_ID` to `.env` silently (prints only "price configured: yes"). Refuses non-test keys. Also verifies/creates a Customer Portal configuration in test mode.
+- `npm run dev:set-plan -- <orgSlug> <FREE|PRO>` — dev-only. Sets `Organization.plan` directly so you can test limits and the Pro state before webhooks exist (Day 11). Real plan changes come from Stripe webhooks on Day 11.
+- `npm run dev:cleanup` — dev-only. Dry-run by default; `npm run dev:cleanup -- --yes` actually deletes test accounts (`^test[0-9a-z._-]*@example\.com$`, case-insensitive). Refuses production and unverified DB hosts.
+
+### Why a counter, not `count(*)`
+
+A new `UsageCounter` table stores `invoicesCreated` per org per UTC month (`period`, e.g. `2026-12`). It's better than `count(*)` on invoices because:
+1. **Deleting a draft must not refund quota** — counter rows persist even when invoices are deleted.
+2. **Race safety** — quota is consumed inside the same transaction that creates the invoice, right after the per-org `nextInvoiceNumber` increment (which row-locks the Organization row). If the Free limit is reached, a `QuotaExceededError` is thrown inside the transaction, rolling the whole thing back — so the invoice number counter is never burned (numbers stay gapless).
+
+### Test-mode-only guard
+
+`src/lib/stripe.ts` is server-only (`"server-only"`), lazy, and throws a clear error if `STRIPE_SECRET_KEY` is missing or not a `sk_test_` key. No Stripe code ever runs with a live key.
+
+### Price from server env, never the client
+
+The Stripe price id comes from `STRIPE_PRO_PRICE_ID` (server env). No amounts or price ids are ever accepted from the client — forged `priceId`, `orgId`, `plan`, or `customer` fields are ignored.
+
+### Customer race safety
+
+`startCheckoutAction` ensures a Stripe Customer exists once per org using an idempotency key derived from the org id, then a conditional `updateMany({ where: { id, stripeCustomerId: null } })`. Two concurrent clicks leave exactly one `stripeCustomerId` stored and reuse it on the second call.
+
+### Plan changes
+
+No Day 10 action sets `Organization.plan`. Plan changes happen only via Stripe webhooks on Day 11 (signature verified). The success page only shows "Your plan updates in a few seconds once Stripe confirms."
+
+### How I prove isolation (billing cases)
+
+Integration tests (`src/tests/integration/billing.test.ts`, 15 cases) run against the isolated Neon `test` branch with `@/lib/stripe` mocked (Stripe is never called for real):
+
+1. FREE org: 5 invoices succeed, the 6th returns `LIMIT_REACHED` (used 5, limit 5, `resetsOn` correct); no 6th row exists and `nextInvoiceNumber` is not incremented by the failed attempt (rollback keeps numbers gapless).
+2. Concurrency: 8 simultaneous creates on a FREE org (0 used) → exactly 5 invoices, exactly 3 `LIMIT_REACHED`, consecutive numbers 1..5, counter row `invoicesCreated = 5`.
+3. Deleting a DRAFT does not give quota back (create 5, delete one, 6th still `LIMIT_REACHED`).
+4. Month rollover with injectable `now`: at the limit in month X, creating in month X+1 succeeds (new period row); year rollover works (Dec 31 23:59:59 UTC → Jan 1 00:00:00).
+5. PRO org: unlimited (create 8+ invoices), counter still increments; switching PRO→FREE via raw `db` re-applies the limit from the current counter.
+6. Quota is per org: Org A at the limit does not affect Org B; counters never mix.
+7. `canUpgrade` is true for OWNER and false for MEMBER in `LIMIT_REACHED`; MEMBER can still create while under the limit.
+8. `startCheckoutAction`: OWNER gets a redirect to the mocked session URL; Stripe mock received `price` from env, `client_reference_id` = guard org id, `metadata.orgId` and `subscription_data.metadata.orgId`, correct success/cancel URLs.
+9. MEMBER gets `FORBIDDEN`, non-member `NOT_FOUND`, unauthenticated `UNAUTHENTICATED`; Stripe mock never called.
+10. Already PRO returns `ALREADY_PRO` and Stripe is not called.
+11. Customer creation is race-safe: two simultaneous calls leave ONE `stripeCustomerId` stored; the idempotency key is passed.
+12. `openPortalAction`: OWNER with a customer id gets a redirect; without a customer id gets a friendly error; MEMBER `FORBIDDEN`; Org A cannot open Org B's portal (uses its own customer id only).
+13. Stripe failure (mock throws): friendly `STRIPE_ERROR`, no stack trace or key in the result, `plan` unchanged.
+14. No action in this day ever changes `Organization.plan`: after checkout start, portal open and every failure path, `plan` is unchanged in the DB.
+15. Overview/usage numbers are tenant-scoped and match the counter.
+
+### Interview talking points
+
+- **Why server-side quota inside the creating transaction?** Reading the plan and counter before the transaction, then writing, would let two concurrent requests both pass and exceed the limit. Doing it inside the transaction — after the row-locking `nextInvoiceNumber` increment — serializes concurrent creates for the same org and rolls back cleanly on limit reached, keeping invoice numbers gapless.
+- **Why never trust the success URL?** A user could craft `?checkout=success` without paying, or be redirected to another org's URL. The plan is never changed from a redirect; it changes only via signature-verified webhooks (Day 11) using `metadata.orgId`.
+- **Why `metadata.orgId` on both the session and the subscription?** The checkout session lets Day 11 know which org paid (via `client_reference_id`/`metadata`); the subscription metadata carries it forward so `customer.subscription.updated/deleted` webhooks can update the correct org even after checkout.
+- **Why idempotency keys?** Two rapid clicks must not create two Stripe Customers or two Checkout Sessions. A key derived from `orgId` makes customer creation idempotent.
+- **Why test-mode-only?** Live keys are refused at the helper level so the portfolio can never accidentally hit real Stripe production.
 
 ## npm scripts
 
@@ -556,6 +632,9 @@ Live URL: `https://invoiceflow.vercel.app` (placeholder — update after first d
 | `npm run db:generate` | Generate Prisma Client |
 | `npm run dev:add-member` | Dev-only: create/update a membership in an org |
 | `npm run dev:seed-invoices` | Dev-only: seed invoices with line items (and events with `--statuses`) in an org |
+| `npm run dev:cleanup` | Dev-only: dry-run or delete (`--yes`) test accounts (`test*@example.com`) |
+| `npm run dev:set-plan` | Dev-only: set an org's plan directly (`FREE|PRO`) for pre-webhook testing |
+| `npm run stripe:setup` | Dev-only: create/find the Stripe Pro product+price and write `STRIPE_PRO_PRICE_ID` to `.env` |
 
 ## Roadmap (15 days)
 
@@ -570,7 +649,7 @@ Live URL: `https://invoiceflow.vercel.app` (placeholder — update after first d
 | 7 | Invoices + line items + GBP/USD/EUR + VAT | Done |
 | 8 | Invoice status lifecycle (DRAFT→SENT→PAID, OVERDUE, email, timeline) | Done |
 | 9 | @react-pdf/renderer invoice PDF generation | Done |
-| 10 | Stripe subscription checkout (Pro plan, test mode) | |
+| 10 | Stripe subscription checkout (Pro plan, test mode) | Done |
 | 11 | Organization settings, billing portal | |
 | 12 | Advanced filtering, search, pagination | |
 | 13 | Audit log, activity feed | |

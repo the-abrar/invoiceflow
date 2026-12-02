@@ -39,8 +39,9 @@ async function main(): Promise<void> {
   const orgSlug = args[0];
   const countArg = args[1];
   const withStatuses = args.includes("--statuses");
+  const setPro = args.includes("--pro");
   if (!orgSlug || !countArg) {
-    fail('Usage: npx tsx scripts/dev-seed-invoices.ts <orgSlug> <count> [--statuses]');
+    fail('Usage: npx tsx scripts/dev-seed-invoices.ts <orgSlug> <count> [--statuses] [--pro]');
   }
   const count = Number.parseInt(countArg, 10);
   if (!Number.isFinite(count) || count < 1 || count > 1000) {
@@ -71,6 +72,15 @@ async function main(): Promise<void> {
   });
   if (!org) {
     fail(`no organization found with slug ${orgSlug}`);
+  }
+
+  // --pro puts the org on the Pro plan so seeding is not capped by the Free
+  // limit. Seeding bypasses createInvoiceAction (raw db), so this is explicit.
+  if (setPro) {
+    await db.organization.update({
+      where: { id: org.id },
+      data: { plan: "PRO" },
+    });
   }
 
   const client = await db.client.findFirst({
@@ -184,6 +194,28 @@ async function main(): Promise<void> {
     created.push(invoice.id);
     statusCounts[status] = (statusCounts[status] ?? 0) + 1;
   }
+
+  // Keep the counters consistent with the seeded data so createInvoiceAction
+  // continues numbering from where seeding left off and the quota counter
+  // reflects the invoices created this month.
+  await db.$transaction(async (tx) => {
+    await tx.organization.update({
+      where: { id: org.id },
+      data: { nextInvoiceNumber: number + created.length },
+    });
+    const now = new Date();
+    const monthKey = `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, "0")}`;
+    const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+    const monthEnd = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1));
+    const thisMonth = await tx.invoice.count({
+      where: { orgId: org.id, createdAt: { gte: monthStart, lt: monthEnd } },
+    });
+    await tx.usageCounter.upsert({
+      where: { orgId_period: { orgId: org.id, period: monthKey } },
+      create: { orgId: org.id, period: monthKey, invoicesCreated: thisMonth },
+      update: { invoicesCreated: thisMonth },
+    });
+  });
 
   let summary = `dev-seed-invoices: created ${created.length} invoices in org "${org.name}" (${org.slug}), numbers ${number}..${number + created.length - 1}`;
   if (withStatuses) {

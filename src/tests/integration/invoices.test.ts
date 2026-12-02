@@ -119,10 +119,10 @@ beforeAll(async () => {
   cleanupUsers.push(ownerA.id, memberA.id, ownerB.id, nonMember.id);
 
   orgA = await db.organization.create({
-    data: { name: `Org A ${RUN_SUFFIX}`, slug: mkSlug("org-a"), plan: "FREE", defaultCurrency: "GBP" },
+    data: { name: `Org A ${RUN_SUFFIX}`, slug: mkSlug("org-a"), plan: "PRO", defaultCurrency: "GBP" },
   });
   orgB = await db.organization.create({
-    data: { name: `Org B ${RUN_SUFFIX}`, slug: mkSlug("org-b"), plan: "FREE", defaultCurrency: "GBP" },
+    data: { name: `Org B ${RUN_SUFFIX}`, slug: mkSlug("org-b"), plan: "PRO", defaultCurrency: "GBP" },
   });
   cleanupOrgs.push(orgA.id, orgB.id);
 
