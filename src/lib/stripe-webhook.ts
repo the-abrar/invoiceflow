@@ -9,6 +9,7 @@
 // tenantDb-scoped by design; they are written only by this webhook handler.
 import { db } from "@/lib/db";
 import { tenantDb } from "@/lib/tenant-db";
+import { calcTotals } from "@/lib/money";
 import {
   decideSubscriptionUpdate,
   extractOrgId,
@@ -46,6 +47,7 @@ type CheckoutSessionPayload = {
   client_reference_id: string | null;
   payment_intent: string | null;
   amount_total: number;
+  currency: string;
 };
 
 type PaymentSucceededPayload = {
@@ -57,6 +59,10 @@ type PaymentSucceededPayload = {
 };
 
 type ProcessResult = { outcome: "processed" | "duplicate" | "ignored"; reason?: string };
+
+function log(message: string): void {
+  console.log(`[stripe-webhook] ${message}`);
+}
 
 function isPrismaUniqueViolation(error: unknown): boolean {
   return (error as { code?: string })?.code === "P2002";
@@ -192,20 +198,53 @@ async function handleInvoicePaymentCompleted(
     return { outcome: "ignored", reason: resolved.reason, orgId };
   }
 
-  // Tenant-scoped lookup: the invoice must belong to this org.
-  const invoice = await tenantDb(orgId, tx).invoice.findUnique({
+  // Tenant-scoped lookup: the invoice must belong to this org. A cross-org
+  // invoice id returns null here -> invoice_not_found_or_cross_org. Loads
+  // items so the amount/currency can be cross-checked below.
+  const invoice = (await tenantDb(orgId, tx).invoice.findUnique({
     where: { id: invoiceId },
-    select: { id: true, status: true },
-  });
+    select: {
+      id: true,
+      status: true,
+      currency: true,
+      vatBps: true,
+      items: { select: { quantity: true, unitAmount: true } },
+    },
+  })) as {
+    id: string;
+    status: string;
+    currency: string;
+    vatBps: number;
+    items: { quantity: number; unitAmount: number }[];
+  } | null;
   if (!invoice) {
     return { outcome: "ignored", reason: "invoice_not_found_or_cross_org", orgId };
   }
 
+  // A DRAFT invoice was never sent; a payment completion for it is ignored.
+  if (invoice.status === "DRAFT") {
+    return { outcome: "ignored", reason: "invoice_not_sent", orgId };
+  }
+
+  // Cross-check amount and currency BEFORE marking PAID. A mismatch leaves the
+  // invoice SENT, is ignored with reason amount_mismatch, and returns 200.
+  const sessionCurrency = String(session.currency ?? "").toLowerCase();
+  const expected = calcTotals(
+    (invoice.items ?? []).map((i) => ({ quantity: i.quantity, unitAmount: i.unitAmount })),
+    invoice.vatBps,
+  );
+  const amountMismatch =
+    sessionCurrency !== invoice.currency.toLowerCase() ||
+    (session.amount_total ?? -1) !== expected.total;
+
+  if (amountMismatch) {
+    log(`amount_mismatch ${event.id} ${invoiceId}`);
+    return { outcome: "ignored", reason: "amount_mismatch", orgId };
+  }
+
   const now = eventDate(event);
   const paymentIntentId = session.payment_intent ?? null;
-  const paymentNote = paymentIntentId
-    ? `Stripe payment intent ${paymentIntentId}`
-    : null;
+  const paymentNote = paymentIntentId ? `Stripe payment intent ${paymentIntentId}` : null;
 
   const result = await markInvoicePaid(tx, {
     orgId,
@@ -219,6 +258,9 @@ async function handleInvoicePaymentCompleted(
   });
 
   if (result.ok) {
+    if (result.alreadyPaid) {
+      return { outcome: "ignored", reason: "already_paid", orgId };
+    }
     return { outcome: "processed", orgId: orgId };
   }
   return { outcome: "ignored", reason: result.error, orgId };
