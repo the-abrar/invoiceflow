@@ -1,70 +1,122 @@
+// src/app/dashboard/[orgSlug]/page.tsx
+// Dashboard Overview page.
+// Server component. Calls its own guard (requirePermission "invoice:read");
+// MEMBER and OWNER may see it. The org id comes ONLY from the guard result.
+// The only URL inputs are the org slug and the whitelisted ?cur= param.
+// All invoice data flows through tenantDb(ctx.org.id) + calcTotals (same
+// function as the invoice page, PDF and webhook), so dashboard numbers equal
+// what users see on invoices. No raw SQL.
+export const dynamic = "force-dynamic";
+
 import { requireOrgPage } from "@/lib/tenant";
-import { tenantDb } from "@/lib/tenant-db";
-import { getUsage } from "@/lib/plan-limits";
 import Forbidden from "@/components/Forbidden";
+import { tenantDb } from "@/lib/tenant-db";
+import { db } from "@/lib/db";
+import { formatMoney, type Currency } from "@/lib/money";
+import { isCurrency } from "@/lib/money";
+import { loadDashboardRows } from "@/lib/dashboard-data";
+import {
+  computeKpis,
+  currenciesWithActivity,
+  deltaPercentTenths,
+  monthlyRevenue,
+  pickDefaultCurrency,
+  type Kpis,
+  type MonthlyBucket,
+} from "@/lib/dashboard-stats";
 import { PageHeader } from "@/components/PageHeader";
 import { StatCard } from "@/components/StatCard";
-import { db } from "@/lib/db";
-import { calcTotals, startOfTodayUTC } from "@/lib/money";
+import { EmptyState } from "@/components/EmptyState";
+import { RevenueChart } from "@/components/RevenueChart";
 
 interface PageProps {
   params: Promise<{ orgSlug: string }>;
+  searchParams: Promise<{ cur?: string }>;
 }
 
 export async function generateMetadata({ params }: PageProps): Promise<import("next").Metadata> {
   const { orgSlug } = await params;
-  return { title: `Overview - ${orgSlug} - InvoiceFlow` };
+  const org = await db.organization.findUnique({ where: { slug: orgSlug }, select: { name: true } });
+  return { title: `Overview - ${org?.name ?? orgSlug} - InvoiceFlow` };
 }
 
-export default async function OverviewPage({ params }: PageProps) {
+export default async function OverviewPage({ params, searchParams }: PageProps) {
   const { orgSlug } = await params;
+  const { cur } = await searchParams;
+
   const guard = await requireOrgPage(orgSlug);
   if (!guard.ok) {
     return <Forbidden orgSlug={guard.orgSlug} />;
   }
 
   const { org, role } = guard.ctx;
-  const isOwner = role === "OWNER";
   const orgId = org.id;
+  const isOwner = role === "OWNER";
   const now = new Date();
-  const today = startOfTodayUTC(now);
-  const plan = org.plan as "FREE" | "PRO";
-  const usage = await getUsage({ orgId, plan, now });
 
-  const billing = await db.organization.findUnique({
-    where: { id: orgId },
-    select: { legalName: true, address: true },
-  });
-  const hasBusinessDetails = Boolean(billing?.legalName && billing?.address);
+  // ?cur= whitelist: GBP | USD | EUR. Anything else falls back to the default.
+  const requested = cur ?? "";
+  const requestedCur = isCurrency(requested) ? (requested as Currency) : null;
 
-  const [memberCount, pendingCount, clientCount, invoiceCount] = await Promise.all([
-    (tenantDb(orgId).membership.count()) as Promise<number>,
-    (tenantDb(orgId).invitation.count({
-      where: { acceptedAt: null, expiresAt: { gt: now } },
-    })) as Promise<number>,
-    (tenantDb(orgId).client.count()) as Promise<number>,
-    (tenantDb(orgId).invoice.count()) as Promise<number>,
-  ]);
+  const { sent, paid, truncated } = await loadDashboardRows(guard.ctx, now);
+  const rows = [...sent, ...paid];
 
-  // Outstanding: sum of SENT invoice totals per currency (never mix currencies).
-  const sentInvoices = (await tenantDb(orgId).invoice.findMany({
-    where: { status: "SENT" },
-    select: { id: true, currency: true, vatBps: true, items: { select: { quantity: true, unitAmount: true } } },
-  })) as { id: string; currency: string; vatBps: number; items: { quantity: number; unitAmount: number }[] }[];
-  const outstandingByCurrency: Record<string, number> = {};
-  for (const inv of sentInvoices) {
-    const totals = calcTotals(inv.items, inv.vatBps);
-    outstandingByCurrency[inv.currency] = (outstandingByCurrency[inv.currency] ?? 0) + totals.total;
+  const allCurrencies = currenciesWithActivity(rows);
+  const selectedCurrency: Currency =
+    requestedCur != null && allCurrencies.includes(requestedCur)
+      ? requestedCur
+      : pickDefaultCurrency(rows, org.defaultCurrency);
+
+  const kpis: Kpis = computeKpis(rows, { currency: selectedCurrency, now });
+  const chartData: MonthlyBucket[] = monthlyRevenue(rows, { currency: selectedCurrency, now, months: 12 });
+
+  const deltaTenths = deltaPercentTenths(kpis.revenueThisMonth, kpis.revenuePrevMonth);
+  const deltaMinor = kpis.revenueThisMonth - kpis.revenuePrevMonth;
+
+  const [memberCount, pendingCount, clientCount, invoiceCount] =
+    (await Promise.all([
+      (tenantDb(orgId).membership.count()) as unknown as Promise<number>,
+      (tenantDb(orgId).invitation.count({
+        where: { acceptedAt: null, expiresAt: { gt: now } },
+      })) as unknown as Promise<number>,
+      (tenantDb(orgId).client.count()) as unknown as Promise<number>,
+      (tenantDb(orgId).invoice.count()) as unknown as Promise<number>,
+    ])) as [number, number, number, number];
+
+  const hasPaidRevenue = chartData.some((d) => d.amount > 0);
+  const hasAnyInvoices = invoiceCount > 0;
+  const showPills = allCurrencies.length >= 2;
+
+  function revenueDeltaHint(): string {
+    if (deltaTenths === null) return "vs last month: n/a";
+    const abs = Math.abs(deltaTenths);
+    const whole = Math.floor(abs / 10);
+    const digit = abs % 10;
+    const pctSign = deltaTenths >= 0 ? "+" : "-";
+    const deltaAbs = Math.abs(deltaMinor);
+    const deltaSign = deltaMinor >= 0 ? "+" : "-";
+    return `${deltaSign}${formatMoney(deltaAbs, selectedCurrency)} (${pctSign}${whole}.${digit}%) vs last month`;
   }
 
-  // Overdue: computed (SENT and due date before today). Never stored.
-  const overdueCount = (await tenantDb(orgId).invoice.count({
-    where: { status: "SENT", dueDate: { lt: today } },
-  })) as number;
-
-  const hasPendingInvite = pendingCount > 0;
-  const hasMoreThanOneMember = memberCount > 1;
-  const canInvite = isOwner && (hasMoreThanOneMember || hasPendingInvite);
+  function KpiCard({
+    label,
+    value,
+    hint,
+    accent,
+  }: {
+    label: string;
+    value: string;
+    hint: string;
+    accent?: boolean;
+  }) {
+    return (
+      <div className={`bg-white p-5 rounded-lg border border-gray-100 shadow-sm ${accent ? "border-red-200" : ""}`}>
+        <p className={`text-sm font-medium ${accent ? "text-red-700" : "text-gray-500"}`}>{label}</p>
+        <p className={`text-2xl font-bold ${accent ? "text-red-700" : "text-gray-800"} mt-1`}>{value}</p>
+        {hint && <p className={`text-xs ${accent ? "text-red-500" : "text-gray-400"} mt-1`}>{hint}</p>}
+      </div>
+    );
+  }
 
   return (
     <div className="bg-slate-50 min-h-screen">
@@ -82,28 +134,76 @@ export default async function OverviewPage({ params }: PageProps) {
         }
       />
 
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-6 gap-4 mb-8">
-        <StatCard label="Plan" value={plan} hint={plan === "FREE" ? `Invoice limit: ${usage.used} of ${usage.limit} this month` : "Unlimited invoices per month"} />
+      {showPills && (
+        <div className="flex flex-wrap gap-2 mb-6">
+          {allCurrencies.map((c) => (
+            <a
+              key={c}
+              href={`/dashboard/${orgSlug}?cur=${c}`}
+              className={`px-3 py-1.5 rounded-md text-sm font-medium transition ${
+                c === selectedCurrency
+                  ? "bg-blue-600 text-white"
+                  : "bg-white text-gray-700 border border-gray-200 hover:bg-gray-50"
+              }`}
+            >
+              {c}
+            </a>
+          ))}
+          <span className="ml-auto py-1.5 text-xs text-gray-500">
+            Amounts are never converted between currencies
+          </span>
+        </div>
+      )}
+
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 mb-6">
+        <KpiCard
+          label="Revenue this month"
+          value={formatMoney(kpis.revenueThisMonth, selectedCurrency)}
+          hint={revenueDeltaHint()}
+        />
+        <KpiCard
+          label="Pending"
+          value={formatMoney(kpis.pending.amount, selectedCurrency)}
+          hint={`${kpis.pending.count} invoice${kpis.pending.count === 1 ? "" : "s"} not yet due`}
+        />
+        <KpiCard
+          label="Overdue"
+          value={formatMoney(kpis.overdue.amount, selectedCurrency)}
+          hint={`${kpis.overdue.count} overdue invoice${kpis.overdue.count === 1 ? "" : "s"}`}
+          accent={kpis.overdue.count > 0}
+        />
+      </div>
+
+      <div className="bg-white rounded-lg border border-gray-100 shadow-sm p-6 mb-6">
+        <h2 className="text-sm font-semibold text-gray-700 mb-2">Revenue, last 12 months</h2>
+        <p className="text-xs text-gray-500 mb-4">Paid invoices by payment date, {selectedCurrency}</p>
+        {hasAnyInvoices ? (hasPaidRevenue ? (
+          <div className="h-72 w-full min-w-0">
+            <RevenueChart data={chartData} currency={selectedCurrency} />
+          </div>
+        ) : (
+          <EmptyState title="No paid invoices yet" description="No payments recorded in the last 12 months." />
+        )) : (
+          <EmptyState
+            title={clientCount === 0 ? "Add a client first" : "Create your first invoice"}
+            description={clientCount === 0 ? "Add a client before you can create an invoice." : "Send an invoice to start tracking revenue."}
+          />
+        )}
+        {truncated && (
+          <p className="mt-3 text-xs text-amber-700 bg-amber-50 p-3 rounded">
+            Showing partial data
+          </p>
+        )}
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
         <StatCard label="Members" value={memberCount} hint="Team members in this org" />
         <StatCard label="Pending invites" value={pendingCount} hint="AcceptedAt null, not expired" />
         <StatCard label="Clients" value={clientCount} hint="Clients in this organization" />
         <StatCard label="Invoices" value={invoiceCount} hint="All invoices in this org" />
-        <StatCard
-          label="Overdue"
-          value={overdueCount}
-          hint="Sent invoices past their due date"
-        />
-        {Object.entries(outstandingByCurrency).map(([currency, total]) => (
-          <StatCard
-            key={currency}
-            label={`Outstanding (${currency})`}
-            value={total.toLocaleString(undefined, { minimumFractionDigits: 2 })}
-            hint="Sent invoices, not yet paid"
-          />
-        ))}
       </div>
 
-      <div className="bg-white rounded-lg border border-gray-100 shadow-sm p-6 mb-8">
+      <div className="bg-white rounded-lg border border-gray-100 shadow-sm p-6">
         <h2 className="text-sm font-semibold text-gray-700 mb-4">Getting started</h2>
         <ul className="space-y-3">
           <li className="flex items-center gap-3">
@@ -120,13 +220,11 @@ export default async function OverviewPage({ params }: PageProps) {
               </svg>
               <a
                 href={`/dashboard/${orgSlug}/team`}
-                className={`text-sm ${canInvite ? "text-blue-600 hover:underline" : "text-gray-400"}`}
+                className={`text-sm ${isOwner ? "text-blue-600 hover:underline" : "text-gray-400"}`}
               >
                 Invite a teammate
               </a>
-              <span className="ml-auto text-xs text-gray-400">
-                {canInvite ? "Done" : "Not started"}
-              </span>
+              <span className="ml-auto text-xs text-gray-400">Owner only</span>
             </li>
           ) : (
             <li className="flex items-center gap-3">
@@ -152,28 +250,19 @@ export default async function OverviewPage({ params }: PageProps) {
             </span>
           </li>
           {isOwner && (
-            <li className={`flex items-center gap-3 ${hasBusinessDetails ? "" : "opacity-60"}`}>
+            <li className="flex items-center gap-3">
               <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z" />
               </svg>
               <a
                 href={`/dashboard/${orgSlug}/settings`}
-                className={`text-sm ${hasBusinessDetails ? "text-gray-600" : "text-blue-600 hover:underline"}`}
+                className={`text-sm text-blue-600 hover:underline`}
               >
                 Add your business details
               </a>
-              <span className="ml-auto text-xs text-gray-400">
-                {hasBusinessDetails ? "Done" : "Not started"}
-              </span>
+              <span className="ml-auto text-xs text-gray-400">Not started</span>
             </li>
           )}
-          <li className="flex items-center gap-3 opacity-60">
-            <svg className="w-5 h-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z" />
-            </svg>
-            <span className="text-sm text-gray-400">Create your first invoice</span>
-            <span className="ml-auto text-xs text-gray-400">Coming Day 7</span>
-          </li>
         </ul>
         <p className="mt-4 text-xs text-gray-500">
           All counts are real and scoped to this organization ({org.name}).
