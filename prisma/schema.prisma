@@ -42,6 +42,9 @@ enum InvoiceEventType {
   EMAIL_FAILED
   PAID
   REVERTED
+  // Day 12: written only by rotatePublicLinkAction when an owner regenerates
+  // an invoice's public share link. meta carries no link value.
+  LINK_ROTATED
 }
 
 model User {
@@ -144,7 +147,10 @@ model Client {
 
 model Invoice {
   id            String          @id @default(cuid())
-  publicId      String          @unique @default(cuid())
+  // publicId is a high-entropy capability URL token (64 hex chars, ~256-bit).
+  // Unguessable, validated by format before any DB lookup, rotated on demand.
+  // Default is a DB-side expression so raw inserts and seed scripts keep working.
+  publicId      String          @unique @default(dbgenerated("replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', '')"))
   orgId         String
   clientId      String
   number        Int
@@ -159,7 +165,14 @@ model Invoice {
   emailCount    Int             @default(0)
   notes         String?
   paymentNote   String?         @db.VarChar(300)
-  stripeSessionId String?      @unique
+  // Latest checkout session id (informational only, overwritten on each attempt,
+  // never trusted for payment decisions). Unique so two active sessions for the
+  // same invoice cannot collide; a settled payment's session is left in place.
+  stripeSessionId     String?      @unique
+  // Reconciliation column: the Stripe PaymentIntent id from the verified
+  // checkout.session.completed (mode: payment) webhook. Set once when the
+  // invoice transitions to PAID; never from client input.
+  stripePaymentIntentId String?
   createdAt     DateTime        @default(now())
   updatedAt     DateTime        @updatedAt
   org           Organization    @relation(fields: [orgId], references: [id], onDelete: Cascade)
