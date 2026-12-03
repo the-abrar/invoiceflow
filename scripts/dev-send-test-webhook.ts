@@ -7,6 +7,7 @@
 // Fixtures:
 //   subscription-active   customer.subscription.updated, status=active  (org -> PRO)
 //   subscription-canceled customer.subscription.updated, status=canceled (org -> FREE)
+//   payment-success       checkout.session.completed, mode=payment, paid (marks invoice PAID)
 //   bad-signature         valid-shaped event signed with a wrong secret -> 400
 //   duplicate             same event id as subscription-active -> 200 duplicate
 //
@@ -44,7 +45,7 @@ async function main(): Promise<void> {
 
   const [fixture, orgSlug] = process.argv.slice(2);
   if (!fixture) {
-    fail('Usage: npx tsx scripts/dev-send-test-webhook.ts <fixture> [orgSlug]');
+    fail('Usage: npx tsx scripts/dev-send-test-webhook.ts <fixture> [orgSlug] [invoiceId]');
   }
 
   const databaseUrl = process.env.DATABASE_URL;
@@ -147,8 +148,32 @@ async function main(): Promise<void> {
       };
       break;
     }
+    case "payment-success": {
+      if (!orgId) fail("payment-success requires an orgSlug");
+      const invoiceId = process.argv[4];
+      if (!invoiceId) fail("payment-success requires an invoiceId as the 4th argument");
+      event = {
+        id: `evt_test_payment_${invoiceId}`,
+        type: "checkout.session.completed",
+        created: nowSeconds(),
+        livemode: false,
+        data: {
+          object: {
+            id: `cs_test_payment_${invoiceId}`,
+            mode: "payment",
+            payment_status: "paid",
+            metadata: { orgId, invoiceId },
+            customer: `cus_test_${orgId}`,
+            client_reference_id: invoiceId,
+            payment_intent: `pi_test_${invoiceId}`,
+            amount_total: 16000,
+          },
+        },
+      };
+      break;
+    }
     default:
-      fail(`unknown fixture "${fixture}"; use: subscription-active, subscription-canceled, bad-signature, duplicate`);
+      fail(`unknown fixture "${fixture}"; use: subscription-active, subscription-canceled, payment-success, bad-signature, duplicate`);
   }
 
   const payload = JSON.stringify(event);

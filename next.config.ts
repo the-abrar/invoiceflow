@@ -12,6 +12,23 @@ const nextConfig: NextConfig = {
   outputFileTracingIncludes: { "*": ["src/assets/fonts/**/*"] },
   headers: async () => [
     {
+      source: "/invoice/:path*",
+      headers: [
+        {
+          key: "X-Robots-Tag",
+          value: "noindex, nofollow, noarchive",
+        },
+        {
+          key: "Referrer-Policy",
+          value: "no-referrer",
+        },
+        {
+          key: "Cache-Control",
+          value: "no-store, no-cache, must-revalidate",
+        },
+      ],
+    },
+    {
       source: "/:path*",
       headers: [
         {
