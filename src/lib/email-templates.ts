@@ -5,9 +5,9 @@
 
 import { formatMoney, type Currency } from "@/lib/money";
 
-// When false the email contains NO link to the invoice (the public invoice
-// page arrives on Day 12). When true it would include a signed public link.
-export const PUBLIC_INVOICE_LINK_ENABLED = false;
+// When true the email contains a signed public link to the invoice (Day 12).
+// When false the email contains NO link (pre-Day 12 behavior).
+export const PUBLIC_INVOICE_LINK_ENABLED = true;
 
 const PUBLIC_LINK_PATH = "/invoice/";
 

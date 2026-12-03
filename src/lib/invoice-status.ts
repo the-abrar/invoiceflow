@@ -118,6 +118,7 @@ export async function markInvoicePaid(
     paymentNote,
     actorUserId,
     source,
+    stripePaymentIntentId,
     now = new Date(),
   }: {
     orgId: string;
@@ -126,6 +127,7 @@ export async function markInvoicePaid(
     paymentNote?: string | null;
     actorUserId?: string | null;
     source?: "manual" | "stripe";
+    stripePaymentIntentId?: string | null;
     now?: Date;
   }
 ): Promise<TransitionResult> {
@@ -138,6 +140,9 @@ export async function markInvoicePaid(
   };
   if (paymentNote !== undefined) {
     data.paymentNote = paymentNote;
+  }
+  if (stripePaymentIntentId !== undefined) {
+    data.stripePaymentIntentId = stripePaymentIntentId;
   }
 
   const result = await invoice.updateMany({

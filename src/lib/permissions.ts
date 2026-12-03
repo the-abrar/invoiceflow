@@ -19,6 +19,7 @@ export type Permission =
   | "invoice:mark-paid"
   | "invoice:revert"
   | "invoice:delete"
+  | "invoice:rotate-link"
   | "client:read"
   | "client:write"
   | "client:delete"
@@ -39,6 +40,7 @@ export const PERMISSIONS: Readonly<Record<Permission, Role>> = {
   "invoice:mark-paid": "MEMBER",
   "invoice:revert": "OWNER",
   "invoice:delete": "OWNER",
+  "invoice:rotate-link": "OWNER",
   "client:read": "MEMBER",
   "client:write": "MEMBER",
   "client:delete": "OWNER",
