@@ -357,7 +357,7 @@ Nothing else is allowed (no SENT→DRAFT, no DRAFT→PAID).
 - On email failure, the status stays DRAFT, an `EMAIL_FAILED` event is written, and the UI offers "Mark as sent anyway (I will share it manually)".
 - In development with an empty `RESEND_API_KEY`, sending is skipped and `{ ok: true, skipped: true }` is returned.
 
-**Public link flag.** `PUBLIC_INVOICE_LINK_ENABLED = false` in `src/lib/email-templates.ts`. When false, the email contains NO link (the public invoice page arrives on Day 12). When true, it would include `${AUTH_URL}/invoice/${publicId}`.
+**Public link flag.** `PUBLIC_INVOICE_LINK_ENABLED = true` in `src/lib/email-templates.ts`. When true, the email includes a link to the public invoice page at `${AUTH_URL}/invoice/${publicId}` (Day 12). When false, the email contains NO link.
 
 **Resend onboarding sender limitation.** With the default sender `onboarding@resend.dev`, Resend's free tier only delivers to the email address of your Resend account, unless you verify your own domain. So real-email tests must use your own Resend account email as the client email. For production, verify your domain in Resend and set `EMAIL_FROM` to your verified domain address.
 
@@ -619,7 +619,7 @@ Integration tests (`src/tests/integration/billing.test.ts`, 15 cases) run agains
 
 ## Stripe webhooks (Day 11)
 
-Day 11 keeps `Organization.plan` in sync with Stripe subscriptions using signature-verified webhooks. Test mode only; no public invoice page and no client-side payment handling (those are Day 12).
+Day 11 keeps `Organization.plan` in sync with Stripe subscriptions using signature-verified webhooks. Test mode only; public invoice page and client-side payment handling are Day 12.
 
 ### Flow diagram (ASCII)
 
@@ -721,7 +721,7 @@ Integration tests (`src/tests/integration/stripe-webhook.test.ts`, 17 cases) run
 7. Old subscription's late `deleted` (different id) does NOT downgrade.
 8. Out-of-order: newer canceled then older active → older ignored as stale, plan stays FREE.
 9. Cross-org: Org A's orgId with Org B's customer → IGNORED, both unchanged; unknown orgId → IGNORED 200; no org metadata → IGNORED.
-10. `checkout.session.completed` mode payment → ignored (Day 12); `payment_status: unpaid` subscription checkout → not PRO.
+10. `checkout.session.completed` mode payment → marks the referenced invoice PAID via `handleInvoicePaymentCompleted` and stores `stripePaymentIntentId`; `payment_status: unpaid` → IGNORED; `payment_status: unpaid` subscription checkout → not PRO.
 11. `livemode: true` → ignored 200, nothing changes.
 12. Unknown event type → 200, IGNORED `unhandled_type`.
 13. Atomic rollback: forced handler failure → 500, no `StripeEvent` row remains, retry succeeds.
@@ -738,6 +738,35 @@ Integration tests (`src/tests/integration/stripe-webhook.test.ts`, 17 cases) run
 - **Why is `metadata.orgId` cross-checked against the customer id?** A forged or misdirected event could name one org while carrying another org's customer. Requiring `org.stripeCustomerId === event.customer` (when the org has a customer) rejects cross-org events with `200` and no changes.
 - **Why return 500 on handler failure but 200 on ignored events?** A handler failure means the work didn't complete, so Stripe should retry (500) and the transaction rolls back so no partial `StripeEvent` row survives. An ignored event is a deliberate, final decision (unknown type, stale, wrong org) so Stripe should not retry (200).
 - **Why no outbound Stripe calls in the handler?** Using only the event payload keeps the handler deterministic, fast, and fully unit-testable without the Stripe SDK or network.
+
+## Public invoice page + client payments (Day 12)
+
+Day 12 adds a public (no-login) invoice page at `/invoice/[publicId]` where anyone with the unguessable `publicId` link can view the invoice and pay online via Stripe Checkout (`mode: payment`).
+
+### Flow
+
+1. Seller creates/sends an invoice (status SENT) in the dashboard.
+2. The invoice email now includes a public link (`PUBLIC_INVOICE_LINK_ENABLED = true`).
+3. Customer clicks the link → lands on `/invoice/[publicId]` (no login required).
+4. Customer clicks "Pay now" → `payInvoiceAction` creates a Stripe Checkout session (`mode: payment`, `line_items` with `price_data`, `metadata.invoiceId` + `metadata.orgId`).
+5. Customer completes payment on Stripe → Stripe redirects back to `?payment=success`.
+6. Stripe sends `checkout.session.completed` (mode: payment) webhook → `handleInvoicePaymentCompleted` marks the invoice PAID, stores `stripePaymentIntentId`, writes a PAID event.
+7. The public page polls `/api/invoice/[publicId]/status` and shows "Payment confirmed" when PAID.
+
+### Security
+
+- `publicId` is 64 hex chars (~256-bit entropy), unique across all orgs, validated by format before any DB lookup.
+- No auth guard on the public page: the publicId IS the authorization (capability URL).
+- The org id always comes from the invoice row, never from the caller.
+- Totals are recomputed server-side; the client is never trusted for amounts.
+- `stripePaymentIntentId` is set only from the verified webhook, never from client input.
+- `/invoice/:path*` gets `noindex, no-referrer, no-store` headers.
+- OWNER can rotate the public link (`invoice:rotate-link`) which invalidates the old URL.
+
+### Dev helpers
+
+- `npm run dev:send-webhook -- payment-success <orgSlug> <invoiceId>` — sends a signed `checkout.session.completed` (mode: payment, paid) fixture.
+- `npm run dev:seed-invoices <orgSlug> <count> --statuses` — seeds SENT invoices that are payable online.
 
 ## npm scripts
 
@@ -775,7 +804,7 @@ Integration tests (`src/tests/integration/stripe-webhook.test.ts`, 17 cases) run
 | 9 | @react-pdf/renderer invoice PDF generation | Done |
 | 10 | Stripe subscription checkout (Pro plan, test mode) | Done |
 | 11 | Stripe webhooks — keep Organization.plan in sync with verified Stripe subscription events | Done |
-| 12 | Public invoice page + client invoice payments (checkout.session.completed mode=payment) | |
+| 12 | Public invoice page + client invoice payments (checkout.session.completed mode=payment) | Done |
 | 13 | Organization settings, billing portal | |
 | 14 | Advanced filtering, search, pagination | |
 | 15 | Audit log, activity feed, performance, production hardening, launch | |
