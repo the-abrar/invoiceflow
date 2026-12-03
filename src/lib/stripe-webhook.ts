@@ -134,6 +134,20 @@ async function handleCheckoutSessionCompleted(
     data.stripeCustomerId = customerId;
   }
 
+  // Pre-check: if this subscription already belongs to a different org, ignore
+  // it instead of triggering a unique-violation that would abort the transaction.
+  const subId = session.subscription ?? null;
+  if (subId) {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const existing = await (tx as any).organization.findFirst({
+      where: { stripeSubscriptionId: subId, NOT: { id: org.id } },
+      select: { id: true },
+    });
+    if (existing) {
+      return { outcome: "ignored", reason: "subscription_belongs_to_other_org", orgId: org.id };
+    }
+  }
+
   try {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const updated = await (tx as any).organization.updateMany({

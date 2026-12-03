@@ -23,6 +23,9 @@ vi.mock("next/navigation", () => ({
     throw new Error(`REDIRECT_TO:${url}`);
   }),
 }));
+vi.mock("next/cache", () => ({
+  revalidatePath: vi.fn(),
+}));
 // Bypass src/lib/stripe.ts (it imports `server-only`, which vitest cannot
 // resolve as a top-level package). Construct the client directly from the
 // `stripe` SDK, which makes no network calls for signature verification.
@@ -123,7 +126,7 @@ function subscriptionEvent(orgId: string, status: string, overrides: Partial<{ c
     livemode: false,
     data: {
       object: {
-        id: `sub_test_${eventSeq}`,
+        id: `sub_transition_${orgId}`,
         status,
         metadata: { orgId },
         customer: overrides.customer ?? `cus_seed_${RUN_SUFFIX}_${orgSeq}`,
@@ -190,7 +193,7 @@ describe("stripe webhooks (Neon test branch)", () => {
     const orgA = await seedOrg("FREE", `cus_a_${RUN_SUFFIX}`);
     const orgB = await seedOrg("FREE", `cus_b_${RUN_SUFFIX}`);
 
-    const event = checkoutEvent(orgA.id, { subscription: `sub_a_${RUN_SUFFIX}` });
+    const event = checkoutEvent(orgA.id, { subscription: `sub_a_${RUN_SUFFIX}`, customer: `cus_a_${RUN_SUFFIX}` });
     const { status, json } = await post(event);
     expect(status).toBe(200);
     expect(json.received).toBe(true);
@@ -237,8 +240,8 @@ describe("stripe webhooks (Neon test branch)", () => {
 
     // Bodies contain no stack trace or secret.
     const bodyMissing = await resMissing.text();
-    const bodyWrong = await resWrong.json();
-    const bodyTampered = await resTampered.json();
+    const bodyWrong = resWrong.json;
+    const bodyTampered = resTampered.json;
     expect(bodyMissing).not.toMatch(/at /);
     expect(bodyMissing).not.toContain("whsec");
     expect(JSON.stringify(bodyWrong)).not.toContain("whsec");
@@ -252,7 +255,7 @@ describe("stripe webhooks (Neon test branch)", () => {
 
   it("case 3: same event id delivered twice -> second is duplicate, one row, plan applied once", async () => {
     const orgA = await seedOrg("FREE", `cus_d_${RUN_SUFFIX}`);
-    const event = checkoutEvent(orgA.id, { subscription: `sub_d_${RUN_SUFFIX}` });
+    const event = checkoutEvent(orgA.id, { subscription: `sub_d_${RUN_SUFFIX}`, customer: `cus_d_${RUN_SUFFIX}` });
 
     const first = await post(event);
     expect(first.status).toBe(200);
@@ -269,7 +272,7 @@ describe("stripe webhooks (Neon test branch)", () => {
 
   it("case 4: same event delivered 5x in parallel -> exactly one application, one row, all 200", async () => {
     const orgA = await seedOrg("FREE", `cus_e_${RUN_SUFFIX}`);
-    const event = checkoutEvent(orgA.id, { subscription: `sub_e_${RUN_SUFFIX}` });
+    const event = checkoutEvent(orgA.id, { subscription: `sub_e_${RUN_SUFFIX}`, customer: `cus_e_${RUN_SUFFIX}` });
 
     const results = await Promise.all(Array.from({ length: 5 }).map(() => post(event)));
     for (const r of results) {
@@ -568,7 +571,7 @@ describe("stripe webhooks (Neon test branch)", () => {
 
   it("case 13: atomic rollback - handler failure returns 500, no row remains, retry succeeds", async () => {
     const orgA = await seedOrg("FREE", `cus_n_${RUN_SUFFIX}`);
-    const event = checkoutEvent(orgA.id, { subscription: `sub_n_${RUN_SUFFIX}` });
+    const event = checkoutEvent(orgA.id, { subscription: `sub_n_${RUN_SUFFIX}`, customer: `cus_n_${RUN_SUFFIX}` });
     cleanupStripeEventIds.push(event.id);
 
     const originalTransaction = db.$transaction.bind(db);
@@ -616,11 +619,11 @@ describe("stripe webhooks (Neon test branch)", () => {
     const orgA = await seedOrg("FREE", `cus_oa_${RUN_SUFFIX}`);
     const orgB = await seedOrg("FREE", `cus_ob_${RUN_SUFFIX}`);
 
-    const checkoutA = checkoutEvent(orgA.id, { subscription: `sub_o_${RUN_SUFFIX}` });
+    const checkoutA = checkoutEvent(orgA.id, { subscription: `sub_o_${RUN_SUFFIX}`, customer: `cus_oa_${RUN_SUFFIX}` });
     await post(checkoutA);
     await assertOrgPlan(orgA.id, "PRO");
 
-    const checkoutB = checkoutEvent(orgB.id, { subscription: `sub_o_${RUN_SUFFIX}` });
+    const checkoutB = checkoutEvent(orgB.id, { subscription: `sub_o_${RUN_SUFFIX}`, customer: `cus_ob_${RUN_SUFFIX}` });
     const resB = await post(checkoutB);
     expect(resB.status).toBe(200);
     expect(resB.json.received).toBe(true);
@@ -645,7 +648,7 @@ describe("stripe webhooks (Neon test branch)", () => {
     cleanupClientIds.push(client.id);
     const clientId = client.id;
 
-    const upgrade = checkoutEvent(org.id, { subscription: `sub_15_${RUN_SUFFIX}` });
+    const upgrade = checkoutEvent(org.id, { subscription: `sub_15_${RUN_SUFFIX}`, customer: `cus_15_${RUN_SUFFIX}` });
     await post(upgrade);
     await assertOrgPlan(org.id, "PRO");
 
@@ -662,6 +665,7 @@ describe("stripe webhooks (Neon test branch)", () => {
       return fd;
     };
 
+    // PRO: 6 invoices succeed (6th allowed).
     // PRO: 6 invoices succeed (6th allowed).
     for (let i = 1; i <= 6; i++) {
       let threw: string | null = null;
