@@ -40,8 +40,9 @@ async function main(): Promise<void> {
   const countArg = args[1];
   const withStatuses = args.includes("--statuses");
   const setPro = args.includes("--pro");
+  const spread = args.includes("--spread");
   if (!orgSlug || !countArg) {
-    fail('Usage: npx tsx scripts/dev-seed-invoices.ts <orgSlug> <count> [--statuses] [--pro]');
+    fail('Usage: npx tsx scripts/dev-seed-invoices.ts <orgSlug> <count> [--statuses] [--pro] [--spread]');
   }
   const count = Number.parseInt(countArg, 10);
   if (!Number.isFinite(count) || count < 1 || count > 1000) {
@@ -76,7 +77,8 @@ async function main(): Promise<void> {
 
   // --pro puts the org on the Pro plan so seeding is not capped by the Free
   // limit. Seeding bypasses createInvoiceAction (raw db), so this is explicit.
-  if (setPro) {
+  // --spread also bypasses the Free limit (it seeds across many months).
+  if (setPro || spread) {
     await db.organization.update({
       where: { id: org.id },
       data: { plan: "PRO" },
@@ -122,20 +124,39 @@ async function main(): Promise<void> {
       });
     }
 
-    const status = withStatuses ? STATUSES[(i - 1) % STATUSES.length] : "DRAFT";
-    const issued = addDays(today, -(i % 40));
-    const due = withStatuses && status === "SENT" && i % 3 === 0 ? addDays(today, -5) : addDays(today, 14 + (i % 30));
-
+    let status: "DRAFT" | "SENT" | "PAID";
+    let currency = "GBP";
+    let issued: Date;
+    let due: Date | null;
     let paidAt: Date | null = null;
-    let paymentNote = null;
+    let paymentNote: string | null = null;
     let sentAt: Date | null = null;
 
-    if (status === "SENT" || status === "PAID") {
-      sentAt = addDays(issued, 1);
-    }
-    if (status === "PAID") {
-      paidAt = addDays(issued, 5);
-      paymentNote = "Bank transfer ref " + (number + i - 1);
+    if (spread) {
+      // PAID invoices with paidAt spread across the last 12 UTC months,
+      // alternating GBP/USD so the dashboard shows at least two currencies.
+      currency = i % 2 === 0 ? "GBP" : "USD";
+      status = "PAID";
+      const year = today.getUTCFullYear();
+      const month = today.getUTCMonth();
+      // Invoice i lands in month offset (11 - (i % 12)) months ago, mid-month.
+      const offset = 11 - ((i - 1) % 12);
+      issued = addDays(new Date(Date.UTC(year, month - offset, 1)), 0);
+      paidAt = addDays(new Date(Date.UTC(year, month - offset, 15)), 0);
+      due = addDays(today, 14);
+      sentAt = addDays(paidAt, -3);
+      paymentNote = "Manual payment ref " + (number + i - 1);
+    } else {
+      status = withStatuses ? STATUSES[(i - 1) % STATUSES.length] : "DRAFT";
+      issued = addDays(today, -(i % 40));
+      due = withStatuses && status === "SENT" && i % 3 === 0 ? addDays(today, -5) : addDays(today, 14 + (i % 30));
+      if (status === "SENT" || status === "PAID") {
+        sentAt = addDays(issued, 1);
+      }
+      if (status === "PAID") {
+        paidAt = addDays(issued, 5);
+        paymentNote = "Bank transfer ref " + (number + i - 1);
+      }
     }
 
     const invoice = await db.$transaction(async (tx) => {
@@ -145,7 +166,7 @@ async function main(): Promise<void> {
           clientId: client.id,
           number: number + i - 1,
           status,
-          currency: "GBP",
+          currency,
           vatBps: 2000,
           issueDate: issued,
           dueDate: due,
@@ -195,6 +216,44 @@ async function main(): Promise<void> {
     statusCounts[status] = (statusCounts[status] ?? 0) + 1;
   }
 
+  if (spread) {
+    // A few SENT not-yet-due, a few SENT overdue and a few DRAFT invoices so
+    // the dashboard shows all three KPI states across both currencies.
+    const extra: Array<{ status: "DRAFT" | "SENT"; currency: "GBP" | "USD"; dueOffset: number }> = [
+      { status: "SENT", currency: "GBP", dueOffset: 30 },
+      { status: "SENT", currency: "USD", dueOffset: 30 },
+      { status: "SENT", currency: "GBP", dueOffset: -5 },
+      { status: "SENT", currency: "USD", dueOffset: -5 },
+      { status: "DRAFT", currency: "GBP", dueOffset: 0 },
+      { status: "DRAFT", currency: "USD", dueOffset: 0 },
+    ];
+    for (const e of extra) {
+      const items = [{ description: "Consulting", quantity: 1, unitAmount: 1000, position: 0 }];
+      const due = e.status === "DRAFT" ? addDays(today, 14) : addDays(today, e.dueOffset);
+      const createdExtra = await db.invoice.create({
+        data: {
+          orgId: org.id,
+          clientId: client.id,
+          number: number + created.length,
+          status: e.status,
+          currency: e.currency,
+          vatBps: 2000,
+          issueDate: today,
+          dueDate: due,
+          notes: "Fake invoice created by dev-seed-invoices --spread",
+          sentAt: e.status === "SENT" ? addDays(today, -1) : null,
+          paidAt: null,
+          paymentNote: null,
+          emailCount: e.status === "SENT" ? 1 : 0,
+          lastEmailedAt: e.status === "SENT" ? addDays(today, -1) : null,
+          items: { create: items },
+        },
+      });
+      created.push(createdExtra.id);
+      statusCounts[e.status] = (statusCounts[e.status] ?? 0) + 1;
+    }
+  }
+
   // Keep the counters consistent with the seeded data so createInvoiceAction
   // continues numbering from where seeding left off and the quota counter
   // reflects the invoices created this month.
@@ -220,6 +279,9 @@ async function main(): Promise<void> {
   let summary = `dev-seed-invoices: created ${created.length} invoices in org "${org.name}" (${org.slug}), numbers ${number}..${number + created.length - 1}`;
   if (withStatuses) {
     summary += ` — DRAFT: ${statusCounts.DRAFT}, SENT: ${statusCounts.SENT}, PAID: ${statusCounts.PAID}`;
+  }
+  if (spread) {
+    summary += ` — PAID spread across 12 months (GBP/USD), SENT: ${statusCounts.SENT}, DRAFT: ${statusCounts.DRAFT}, plan set to PRO`;
   }
   console.log(summary);
 }

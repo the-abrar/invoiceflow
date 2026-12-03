@@ -65,6 +65,29 @@ test.beforeAll(async () => {
   await db.membership.create({
     data: { userId: user.id, orgId: org.id, role: "OWNER" },
   });
+
+  // Seed a few PAID invoices spread across the last 12 months in two currencies
+  // so the Overview chart renders bars (and currency pills) on the layout check.
+  const layoutClient = await db.client.create({
+        data: { orgId: org.id, name: "Layout Client", email: "layout-client@example.com" },
+  });
+  const nowLayout = new Date();
+  for (let i = 1; i <= 8; i++) {
+    await db.invoice.create({
+      data: {
+        orgId: org.id,
+        clientId: layoutClient.id,
+        number: i,
+        status: "PAID",
+        currency: i % 2 === 0 ? "GBP" : "USD",
+        vatBps: 0,
+        issueDate: new Date(Date.UTC(nowLayout.getUTCFullYear(), nowLayout.getUTCMonth() - (i % 12), 1)),
+        dueDate: new Date(Date.UTC(nowLayout.getUTCFullYear(), nowLayout.getUTCMonth(), 15)),
+        paidAt: new Date(Date.UTC(nowLayout.getUTCFullYear(), nowLayout.getUTCMonth() - (i % 12), 10)),
+        items: { create: [{ description: "Line", quantity: 1, unitAmount: 1000, position: 0 }] },
+      },
+    });
+  }
 });
 
 test("layout across viewports and pages (no double sidebar offset, no horizontal overflow)", async ({ page }) => {
@@ -117,6 +140,10 @@ test("layout across viewports and pages (no double sidebar offset, no horizontal
         continue;
       }
       await page.waitForSelector("h1", { state: "visible", timeout: 10000 });
+
+      if (pageDef.label === "overview") {
+        await expect(page.getByText("Revenue, last 12 months")).toBeVisible();
+      }
 
       const result = await page.evaluate(() => {
         const h1 = document.querySelector("h1");

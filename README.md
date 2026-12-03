@@ -146,6 +146,22 @@ Integration tests (`src/tests/integration/isolation.test.ts`, 12 cases) run agai
 25. A user accepting an invite for Org B gains NO access to Org A (`resolveOrgAccess` still returns `not_member`).
 26. Email sender failure: invitation is still created, result contains `emailSent: false` with the one-time link.
 
+### Dashboard & metrics (Day 13)
+
+Integration tests (`src/tests/integration/dashboard.test.ts`, 12 cases) run against an isolated Neon `test` branch:
+
+27. Org A's KPIs equal hand-computed expected integers (computed in the test from the seeded items via `calcTotals`), including a rounding-sensitive invoice (subtotal 1005 at 20% → total 1206).
+28. Tenant scoping: Org A's KPIs/chart never include Org B's rows even when Org B has a 999,999 GBP paid invoice in the same currency; Org B sees only its own.
+29. Per-currency separation: GBP numbers exclude USD/EUR rows; `?cur=GBP|USD|EUR` switches the data; an invalid `cur` falls back to the default; `pickDefaultCurrency` prefers the org's `defaultCurrency` when it has data, else the most active currency.
+30. Revenue buckets by `paidAt`: an invoice created long ago but paid this month counts this month; an invoice created this month but paid last month counts last month.
+31. Lifecycle: marking SENT PAID moves Pending→Revenue; reverting PAID→SENT (OWNER) moves it back; an overdue invoice marked paid leaves Overdue.
+32. Month boundaries: paid at 2026-11-30T23:59:59Z vs 2026-12-01T00:00:00Z land in different buckets; year rollover works; the chart always has exactly 12 ordered buckets.
+33. Overdue boundary: due yesterday = Overdue, due today = Pending; a PAID invoice with a past due date is never Overdue; DRAFT never counts.
+34. Guard: MEMBER of A can load the dashboard; non-member gets NOT_FOUND/404 with no data; unauthenticated redirects to /login.
+35. Empty org: zeros, no crash, 12 zero chart buckets.
+36. `DASHBOARD_MAX_ROWS` cap: with the cap lowered, `truncated` is true and numbers are computed from the returned rows only; no crash.
+37. Overview counts row (Members, Pending invites, Clients, Invoices) stays tenant-scoped (regression).
+
 ### Invoice PDF (Day 9)
 
 29. OWNER and MEMBER of Org A can GET `/dashboard/orgA/invoices/<id>/pdf`: 200 `Content-Type: application/pdf`, body starts with `%PDF-`, size > 1 KB, `Content-Disposition: attachment; filename="INV-NNNN.pdf"`; `?inline=1` switches to `inline`, any other `?inline=` value is ignored.
@@ -536,6 +552,24 @@ Live URL: `https://invoiceflow.vercel.app` (placeholder — update after first d
 - **Why is `markInvoicePaid` idempotent?** Payment webhooks (Stripe, Day 11) can be delivered more than once. If the function wrote a PAID event every time, a duplicate webhook would create duplicate events and potentially double-count. Returning `{ ok: true, alreadyPaid: true }` on the second call makes retries safe.
 - **Why integer minor units?** Floating-point arithmetic can't represent all decimal values exactly (0.1 + 0.2 ≠ 0.3). Storing and computing in integer pence/cents avoids rounding errors entirely, which matters for financial data.
 
+### Dashboard & metrics talking points
+
+- **Why compute dashboard totals with `calcTotals` per invoice instead of SQL `groupBy`?** VAT is rounded once per
+  invoice subtotal (half-up, integer math). SQL `groupBy` can't reproduce that per-invoice rounding, so the dashboard
+  recomputes each invoice's total in TypeScript over bounded tenant-scoped rows. This guarantees dashboard numbers
+  exactly match the invoice page and PDF.
+- **Why bucket PAID revenue by `paidAt` (payment date) rather than `createdAt` or `issueDate`?** Revenue represents
+  money actually received. Bucketing by `createdAt` would misattribute a payment to the wrong month when an invoice is
+  issued in one month and paid in another. `paidAt` keeps revenue and the bank reconciliation aligned.
+- **Why never mix currencies in one number?** GBP, USD and EUR are distinct money. Summing them would be meaningless
+  and would silently misstate totals. Every KPI is computed per currency, and the page shows one currency at a time.
+- **Why is OVERDUE computed on read instead of stored?** Overdue depends on today's date, which changes daily. Storing
+  it would need a cron job to flip statuses at midnight; computing it (`status = SENT && dueDate < today`) is always
+  correct with no background job.
+- **Why bounded queries instead of one unbounded fetch?** Per-invoice VAT rounding can't be pushed into SQL, so we load
+  all SENT invoices plus PAID invoices in the 12-month window, each capped at `DASHBOARD_MAX_ROWS = 5000`. Above that the
+  page shows "Showing partial data" and the aggregation moves to SQL or a materialized summary table at larger scale.
+
 ### Billing & plan limits talking points
 
 - **Why server-side quota inside the creating transaction?** Reading the plan and counter before the transaction, then writing, would let two concurrent requests both pass and exceed the limit. Doing it inside the transaction — after the row-locking `nextInvoiceNumber` increment — serializes concurrent creates for the same org and rolls back cleanly on limit reached, keeping invoice numbers gapless.
@@ -767,6 +801,50 @@ Day 12 adds a public (no-login) invoice page at `/invoice/[publicId]` where anyo
 
 - `npm run dev:send-webhook -- payment-success <orgSlug> <invoiceId>` — sends a signed `checkout.session.completed` (mode: payment, paid) fixture.
 - `npm run dev:seed-invoices <orgSlug> <count> --statuses` — seeds SENT invoices that are payable online.
+- `npm run dev:seed-invoices <orgSlug> <count> --spread` — (dev-only) seeds PAID invoices with `paidAt` spread across the last 12 months in GBP and USD, plus SENT pending, SENT overdue and DRAFT invoices. Sets the org to Pro (bypasses the Free limit the documented dev way) so the dashboard chart has data across months.
+
+## Dashboard & metrics (Day 13)
+
+The dashboard Overview page (`/dashboard/[orgSlug]`) shows the org's headline metrics and a revenue chart. It is guarded by `requirePermission(slug, "invoice:read")` (MEMBER and OWNER may see it); the org id comes only from the guard result.
+
+### Metric definitions
+- **Revenue** = sum of totals of PAID invoices, bucketed by `paidAt` (UTC calendar month).
+- **Pending** = sum of totals of SENT invoices that are NOT overdue (`dueDate >= today`).
+- **Overdue** = sum of totals of SENT invoices with `dueDate < today` (computed, never stored), plus a count.
+- **DRAFT** invoices count in none of the three.
+- Every KPI is computed **per currency** (GBP, USD, EUR). Amounts are never converted between currencies.
+
+### Why totals come from `calcTotals` per invoice
+Revenue, Pending and Overdue all recompute each invoice's total with `calcTotals(items, vatBps)` — the exact same function used by the invoice page, the PDF and the webhook. This guarantees the dashboard numbers always equal what users see on invoices and PDFs, including per-invoice VAT rounding (VAT is calculated once on the subtotal, rounded half-up with integer math).
+
+### Money and dates
+- All amounts are **integer minor units** (pence/cents) everywhere; floats are never used. Formatting happens only at display time via `formatMoney`.
+- Month buckets are **UTC calendar months**. The chart shows the last 12 months including the current one, oldest to newest, with zero-filled months.
+- PAID revenue is bucketed by `paidAt` (payment date), never by `createdAt` or `issueDate`.
+- OVERDUE is computed from `dueDate < startOfTodayUTC(now)`; a PAID invoice with a past due date is never overdue.
+
+### Currency handling
+Each KPI is computed per currency. The page shows one currency at a time via `?cur=GBP|USD|EUR` (whitelisted; anything else falls back to the default). The default is the org's `defaultCurrency` if it has data, else the currency with the most activity, else the org default. When more than one currency has data, currency pills are shown with the hint "Amounts are never converted between currencies".
+
+### KPI cards
+- **Revenue** (this month) with a small "vs last month" delta: absolute difference in minor units (formatted) plus percent computed with integer math rounded to 1 decimal; "n/a" when last month is 0 (never divides by zero).
+- **Pending**: amount + count of invoices.
+- **Overdue**: amount + count, with a red accent only when the count is greater than 0.
+
+### Chart
+"Revenue, last 12 months" — a Recharts `BarChart` (PAID revenue in the selected currency, bucketed by `paidAt`) inside a fixed-height card with `min-w-0` so it never overflows. It has an `aria-label` summarizing total and best month plus a visually hidden data table for screen readers. Animations are disabled.
+
+### Bounded queries and scale
+All invoice data is loaded through `tenantDb(ctx.org.id)` with explicit `select` (no raw SQL). Two bounded queries are used instead of one unbounded: (a) all SENT invoices, (b) PAID invoices paid in the 12-month window. Each is capped at `DASHBOARD_MAX_ROWS = 5000`; if a cap is hit the page shows a small amber "Showing partial data" note. Because per-invoice VAT rounding cannot be pushed into SQL `groupBy`, aggregation happens in TypeScript over these bounded rows. At larger scale this moves to SQL aggregation or a materialized summary table.
+
+### Empty states and loading
+- No invoices at all: friendly EmptyState ("Create your first invoice" / "Add a client first").
+- Invoices but no PAID revenue in 12 months: chart area shows "No paid invoices yet".
+- Zero Pending/Overdue: shows "0" with neutral text.
+- `loading.tsx` renders KPI-card and chart skeletons so there is no layout shift.
+
+### Dev helpers
+- `npm run dev:seed-invoices <orgSlug> <count> --spread` — seeds data across 12 months in two currencies so the dashboard chart has something to show.
 
 ## npm scripts
 
@@ -805,7 +883,7 @@ Day 12 adds a public (no-login) invoice page at `/invoice/[publicId]` where anyo
 | 10 | Stripe subscription checkout (Pro plan, test mode) | Done |
 | 11 | Stripe webhooks — keep Organization.plan in sync with verified Stripe subscription events | Done |
 | 12 | Public invoice page + client invoice payments (checkout.session.completed mode=payment) | Done |
-| 13 | Organization settings, billing portal | |
+| 13 | Dashboard Overview (3 KPI cards + 12-month revenue chart, per-currency, tenant-scoped) | Done |
 | 14 | Advanced filtering, search, pagination | |
 | 15 | Audit log, activity feed, performance, production hardening, launch | |
 
