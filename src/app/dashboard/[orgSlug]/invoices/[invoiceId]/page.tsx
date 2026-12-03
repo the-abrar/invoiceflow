@@ -248,6 +248,7 @@ export default async function InvoiceViewPage({ params }: PageProps) {
             <InvoiceActions
               orgSlug={orgSlug}
               invoiceId={invoice.id}
+              publicId={invoice.publicId}
               clientName={invoice.client?.name ?? "Unknown client"}
               clientEmail={invoice.client?.email ?? ""}
               invoiceNumber={formatInvoiceNumber(invoice.number)}

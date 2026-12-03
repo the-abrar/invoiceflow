@@ -6,6 +6,7 @@
 // always recomputed server-side from quantity and unitAmount; the client is
 // never trusted for subtotal/VAT/total.
 
+import { randomBytes } from "crypto";
 import { requireOrgAction } from "@/lib/tenant";
 import { tenantDb } from "@/lib/tenant-db";
 import { db } from "@/lib/db";
@@ -314,4 +315,57 @@ export async function deleteInvoiceAction(
 
   revalidatePath(`/dashboard/${orgSlug}/invoices`);
   return { ok: true, message: "Invoice deleted" };
+}
+
+/**
+ * Rotates an invoice's public share link (invoice:rotate-link, OWNER only).
+ * Generates a new unguessable publicId and writes a LINK_ROTATED event.
+ * The old link stops working immediately.
+ */
+export async function rotatePublicLinkAction(
+  orgSlug: string,
+  invoiceId: string
+): Promise<{
+  ok: boolean;
+  error?: "UNAUTHENTICATED" | "NOT_FOUND" | "FORBIDDEN";
+  message?: string;
+  publicId?: string;
+}> {
+  const guard = await requireOrgAction(orgSlug, "invoice:rotate-link");
+  if (!guard.ok) {
+    return { ok: false, error: guard.error };
+  }
+
+  const orgId = guard.ctx.org.id;
+
+  const existing = (await tenantDb(orgId).invoice.findUnique({
+    where: { id: invoiceId },
+    select: { id: true, publicId: true },
+  })) as { id: string; publicId: string } | null;
+  if (!existing) {
+    return { ok: false, error: "NOT_FOUND", message: "Invoice not found." };
+  }
+
+  // 64 hex chars = 32 random bytes (~256-bit entropy).
+  const newPublicId = randomBytes(32).toString("hex");
+
+  const updated = await tenantDb(orgId).invoice.update({
+    where: { id: invoiceId },
+    data: { publicId: newPublicId },
+    select: { publicId: true },
+  }) as { publicId: string };
+
+  await tenantDb(orgId).invoiceEvent.create({
+    data: {
+      orgId,
+      invoiceId,
+      type: "LINK_ROTATED",
+      actorUserId: guard.ctx.userId,
+      meta: { rotatedAt: new Date().toISOString() },
+    },
+  });
+
+  revalidatePath(`/dashboard/${orgSlug}/invoices`);
+  revalidatePath(`/dashboard/${orgSlug}/invoices/${invoiceId}`);
+  return { ok: true, publicId: updated.publicId };
 }

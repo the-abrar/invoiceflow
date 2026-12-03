@@ -10,10 +10,12 @@ import { MarkPaidDialog } from "./mark-paid-dialog";
 import { RevertPaidDialog } from "./revert-paid-dialog";
 import { InvoiceDeleteDialog } from "./invoice-delete-dialog";
 import { resendInvoiceEmailAction, type StatusActionState } from "./status-actions";
+import { rotatePublicLinkAction } from "./actions";
 
 interface InvoiceActionsProps {
   orgSlug: string;
   invoiceId: string;
+  publicId: string;
   clientName: string;
   clientEmail: string;
   invoiceNumber: string;
@@ -35,6 +37,7 @@ interface InvoiceActionsProps {
 export function InvoiceActions({
   orgSlug,
   invoiceId,
+  publicId,
   clientName,
   clientEmail,
   invoiceNumber,
@@ -125,6 +128,49 @@ export function InvoiceActions({
           Open PDF
         </a>
       </div>
+
+      {isOwner && (
+        <div className="pt-6 border-t border-gray-100">
+          <h3 className="text-sm font-bold text-gray-800 uppercase tracking-wider mb-4">Share link</h3>
+          <p className="text-sm text-gray-500 mb-4">
+            Share this public link with your client so they can view and pay
+            the invoice online.
+          </p>
+          <div className="flex gap-2">
+            <input
+              type="text"
+              value={`${process.env.NEXT_PUBLIC_BASE_URL ?? ""}/invoice/${publicId}`}
+              readOnly
+              className="flex-1 px-3 py-2 border border-gray-300 rounded-md text-sm text-gray-900 bg-gray-50"
+            />
+            <button
+              type="button"
+              onClick={() => {
+                navigator.clipboard.writeText(`${process.env.NEXT_PUBLIC_BASE_URL ?? ""}/invoice/${publicId}`);
+              }}
+              className="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 transition-colors text-sm font-medium"
+            >
+              Copy
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                rotatePublicLinkAction(orgSlug, invoiceId).then((result) => {
+                  if (result.ok) {
+                    window.location.reload();
+                  }
+                });
+              }}
+              className="px-4 py-2 text-red-600 hover:underline text-sm font-medium"
+            >
+              Rotate link
+            </button>
+          </div>
+          <p className="text-xs text-gray-500 mt-2">
+            Rotating creates a new unguessable link; the old link stops working.
+          </p>
+        </div>
+      )}
 
       {!hasBillingDetails && isOwner && (
         <p className="text-xs text-gray-500">
