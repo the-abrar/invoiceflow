@@ -21,6 +21,7 @@ const ownerPermissions: Permission[] = [
   "client:delete",
   "invoice:delete",
   "invoice:revert",
+  "invoice:rotate-link",
 ];
 
 describe("ROLE_RANK", () => {

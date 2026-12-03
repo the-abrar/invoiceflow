@@ -68,11 +68,12 @@ describe("renderInvoiceEmailHtml", () => {
     expect(html).toContain("Due date");
   });
 
-  it("omits the public link when the flag is false", () => {
-    expect(PUBLIC_INVOICE_LINK_ENABLED).toBe(false);
+  it("includes the public link when the flag is true", () => {
+    expect(PUBLIC_INVOICE_LINK_ENABLED).toBe(true);
     const html = renderInvoiceEmailHtml(base);
-    expect(html).not.toContain("/invoice/");
-    expect(html).not.toContain(base.publicId);
+    expect(html).toContain("/invoice/");
+    expect(html).toContain(base.publicId);
+    expect(html).toContain("View invoice online");
   });
 
   it("includes the optional message above the table", () => {
@@ -91,9 +92,10 @@ describe("renderInvoiceEmailText", () => {
     expect(text).toContain("Total:");
   });
 
-  it("omits the link in plain text when the flag is false", () => {
+  it("includes the link in plain text when the flag is true", () => {
     const text = renderInvoiceEmailText(base);
-    expect(text).not.toContain("/invoice/");
-    expect(text).not.toContain(base.publicId);
+    expect(text).toContain("/invoice/");
+    expect(text).toContain(base.publicId);
+    expect(text).toContain("View invoice:");
   });
 });
