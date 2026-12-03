@@ -8,12 +8,14 @@
 // Platform-level tables: `Organization` and `StripeEvent` are NOT
 // tenantDb-scoped by design; they are written only by this webhook handler.
 import { db } from "@/lib/db";
+import { tenantDb } from "@/lib/tenant-db";
 import {
   decideSubscriptionUpdate,
   extractOrgId,
   isStaleEvent,
   type SyncOrg,
 } from "@/lib/stripe-sync";
+import { markInvoicePaid } from "@/lib/invoice-status";
 
 type StripeEventRow = {
   id: string;
@@ -40,8 +42,18 @@ type CheckoutSessionPayload = {
   payment_status: string;
   subscription: string | null;
   customer: string | null;
-  metadata: { orgId?: string } | null;
+  metadata: { orgId?: string; invoiceId?: string } | null;
   client_reference_id: string | null;
+  payment_intent: string | null;
+  amount_total: number;
+};
+
+type PaymentSucceededPayload = {
+  id: string;
+  payment_intent: string;
+  metadata: { orgId?: string; invoiceId?: string } | null;
+  customer: string | null;
+  amount: number;
 };
 
 type ProcessResult = { outcome: "processed" | "duplicate" | "ignored"; reason?: string };
@@ -89,9 +101,13 @@ async function handleCheckoutSessionCompleted(
 ): Promise<{ outcome: "processed" | "ignored"; reason?: string | null; orgId?: string | null }> {
   const session = event.data.object as CheckoutSessionPayload;
 
-  // Day 12 handles payment mode; ignore it here.
+  // Day 12: route by mode. Subscription checkouts still update Organization.plan;
+  // payment checkouts mark the referenced invoice PAID via handleInvoicePaymentCompleted.
+  if (session.mode === "payment") {
+    return handleInvoicePaymentCompleted(tx, event);
+  }
   if (session.mode !== "subscription") {
-    return { outcome: "ignored", reason: "payment_mode_day12" };
+    return { outcome: "ignored", reason: "unsupported_mode" };
   }
   if (session.payment_status !== "paid" && session.payment_status !== "no_payment_required") {
     return { outcome: "ignored", reason: "payment_not_paid" };
@@ -136,6 +152,106 @@ async function handleCheckoutSessionCompleted(
     }
     throw error;
   }
+}
+
+async function handleInvoicePaymentCompleted(
+  tx: unknown,
+  event: StripeEventRow,
+): Promise<{ outcome: "processed" | "ignored"; reason?: string | null; orgId?: string | null }> {
+  const session = event.data.object as CheckoutSessionPayload;
+
+  if (session.payment_status !== "paid") {
+    return { outcome: "ignored", reason: "payment_not_paid" };
+  }
+
+  const invoiceId =
+    session.metadata?.invoiceId ?? session.client_reference_id ?? null;
+  const orgId = session.metadata?.orgId ?? null;
+
+  if (!invoiceId || !orgId) {
+    return { outcome: "ignored", reason: "no_invoice_or_org_metadata" };
+  }
+
+  const customerId = customerOf(event);
+  const resolved = await resolveOrg(tx, orgId, customerId);
+  if (!resolved.org) {
+    return { outcome: "ignored", reason: resolved.reason, orgId };
+  }
+
+  // Tenant-scoped lookup: the invoice must belong to this org.
+  const invoice = await tenantDb(orgId, tx).invoice.findUnique({
+    where: { id: invoiceId },
+    select: { id: true, status: true },
+  });
+  if (!invoice) {
+    return { outcome: "ignored", reason: "invoice_not_found_or_cross_org", orgId };
+  }
+
+  const now = eventDate(event);
+  const paymentIntentId = session.payment_intent ?? null;
+  const paymentNote = paymentIntentId
+    ? `Stripe payment intent ${paymentIntentId}`
+    : null;
+
+  const result = await markInvoicePaid(tx, {
+    orgId,
+    invoiceId,
+    paidAt: now,
+    paymentNote,
+    actorUserId: null,
+    source: "stripe",
+    stripePaymentIntentId: paymentIntentId,
+    now,
+  });
+
+  if (result.ok) {
+    return { outcome: "processed", orgId: orgId };
+  }
+  return { outcome: "ignored", reason: result.error, orgId };
+}
+
+async function handlePaymentSucceeded(
+  tx: unknown,
+  event: StripeEventRow,
+): Promise<{ outcome: "processed" | "ignored"; reason?: string | null; orgId?: string | null }> {
+  const pi = event.data.object as PaymentSucceededPayload;
+  const invoiceId = pi.metadata?.invoiceId ?? null;
+  const orgId = pi.metadata?.orgId ?? null;
+
+  if (!invoiceId || !orgId) {
+    return { outcome: "ignored", reason: "no_invoice_or_org_metadata" };
+  }
+
+  const customerId = customerOf(event);
+  const resolved = await resolveOrg(tx, orgId, customerId);
+  if (!resolved.org) {
+    return { outcome: "ignored", reason: resolved.reason, orgId };
+  }
+
+  const invoice = await tenantDb(orgId, tx).invoice.findUnique({
+    where: { id: invoiceId },
+    select: { id: true, status: true },
+  });
+  if (!invoice) {
+    return { outcome: "ignored", reason: "invoice_not_found_or_cross_org", orgId };
+  }
+
+  const now = eventDate(event);
+  const result = await markInvoicePaid(tx, {
+    orgId,
+    invoiceId,
+    paidAt: now,
+    paymentNote: `Stripe payment intent ${pi.payment_intent}`,
+    actorUserId: null,
+    source: "stripe",
+    stripePaymentIntentId: pi.payment_intent,
+    now,
+  });
+
+  if (result.ok) {
+    return { outcome: "processed", orgId: orgId };
+  }
+  return { outcome: "ignored", reason: result.error, orgId };
 }
 
 async function handleSubscriptionCreatedOrUpdated(
@@ -288,6 +404,7 @@ type Handler = (tx: unknown, event: StripeEventRow) => Promise<{
 
 const HANDLERS: Record<string, Handler> = {
   "checkout.session.completed": handleCheckoutSessionCompleted,
+  "invoice.payment_succeeded": handlePaymentSucceeded,
   "customer.subscription.created": handleSubscriptionCreatedOrUpdated,
   "customer.subscription.updated": handleSubscriptionCreatedOrUpdated,
   "customer.subscription.deleted": handleSubscriptionDeleted,
