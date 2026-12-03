@@ -115,14 +115,15 @@ export default async function BillingPage({ params, searchParams }: PageProps) {
                   <span className="font-medium">{usage.used} of {usage.limit}</span>
                 </div>
                 <div className="w-full bg-gray-200 rounded-full h-2">
-                  <div
-                    className="bg-blue-600 h-2 rounded-full"
-                    style={{ width: `${pct}%` }}
-                    role="progressbar"
-                    aria-valuenow={usage.used}
-                    aria-valuemin={0}
-                    aria-valuemax={usage.limit ?? 5}
-                  />
+                    <div
+                      className="bg-blue-600 h-2 rounded-full"
+                      style={{ width: `${pct}%` }}
+                      role="progressbar"
+                      aria-label="Invoice usage this month"
+                      aria-valuenow={usage.used}
+                      aria-valuemin={0}
+                      aria-valuemax={usage.limit ?? 5}
+                    />
                 </div>
                 <p className="text-xs text-gray-500 mt-1">Resets on {resetsLabel}</p>
               </div>

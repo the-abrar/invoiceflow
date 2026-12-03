@@ -44,6 +44,8 @@ export interface OrgAccessSuccess {
     id: string;
     name: string;
     slug: string;
+    isDemo: boolean;
+    demoExpiresAt: Date | null;
     plan: OrgPlan;
     defaultCurrency: string;
   };
@@ -98,6 +100,8 @@ export async function resolveOrgAccess(
           id: true,
           name: true,
           slug: true,
+          isDemo: true,
+          demoExpiresAt: true,
           plan: true,
           defaultCurrency: true,
         },
@@ -122,6 +126,8 @@ export async function resolveOrgAccess(
       id: membership.org.id,
       name: membership.org.name,
       slug: membership.org.slug,
+      isDemo: membership.org.isDemo,
+      demoExpiresAt: membership.org.demoExpiresAt,
       plan: String(membership.org.plan),
       defaultCurrency: membership.org.defaultCurrency,
     },

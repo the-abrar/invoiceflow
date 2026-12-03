@@ -15,6 +15,7 @@ import { requireOrgAction } from "@/lib/tenant";
 import { db } from "@/lib/db";
 import { getStripe, getProPriceId } from "@/lib/stripe";
 import { checkoutRateLimit } from "@/lib/rate-limiter";
+import { isDemoOrg } from "@/lib/demo-safety";
 
 type BillingError =
   | "UNAUTHENTICATED"
@@ -22,7 +23,8 @@ type BillingError =
   | "FORBIDDEN"
   | "ALREADY_PRO"
   | "STRIPE_NOT_CONFIGURED"
-  | "STRIPE_ERROR";
+  | "STRIPE_ERROR"
+  | "DEMO_DISABLED";
 
 export type BillingActionResult =
   | { ok: true }
@@ -35,6 +37,7 @@ const ERROR_MESSAGE: Record<BillingError, string> = {
   ALREADY_PRO: "This organization is already on the Pro plan.",
   STRIPE_NOT_CONFIGURED: "Stripe is not configured yet. Ask an administrator to set up billing.",
   STRIPE_ERROR: "Could not reach Stripe. Please try again later.",
+  DEMO_DISABLED: "Billing is disabled in the demo.",
 };
 
 function baseUrl(): string {
@@ -59,6 +62,9 @@ export async function startCheckoutAction(orgSlug: string): Promise<BillingActio
   const guard = await requireOrgAction(orgSlug, "billing:manage");
   if (!guard.ok) {
     return { ok: false, error: guard.error, message: ERROR_MESSAGE[guard.error] };
+  }
+  if (isDemoOrg(guard.ctx.org)) {
+    return { ok: false, error: "DEMO_DISABLED", message: ERROR_MESSAGE.DEMO_DISABLED };
   }
 
   const orgId = guard.ctx.org.id;
@@ -174,6 +180,9 @@ export async function openPortalAction(orgSlug: string): Promise<BillingActionRe
   const guard = await requireOrgAction(orgSlug, "billing:manage");
   if (!guard.ok) {
     return { ok: false, error: guard.error, message: ERROR_MESSAGE[guard.error] };
+  }
+  if (isDemoOrg(guard.ctx.org)) {
+    return { ok: false, error: "DEMO_DISABLED", message: ERROR_MESSAGE.DEMO_DISABLED };
   }
 
   const orgId = guard.ctx.org.id;

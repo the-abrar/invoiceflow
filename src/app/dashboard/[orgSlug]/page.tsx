@@ -113,7 +113,7 @@ export default async function OverviewPage({ params, searchParams }: PageProps) 
       <div className={`bg-white p-5 rounded-lg border border-gray-100 shadow-sm ${accent ? "border-red-200" : ""}`}>
         <p className={`text-sm font-medium ${accent ? "text-red-700" : "text-gray-500"}`}>{label}</p>
         <p className={`text-2xl font-bold ${accent ? "text-red-700" : "text-gray-800"} mt-1`}>{value}</p>
-        {hint && <p className={`text-xs ${accent ? "text-red-500" : "text-gray-400"} mt-1`}>{hint}</p>}
+        {hint && <p className={`text-xs ${accent ? "text-red-500" : "text-gray-600"} mt-1`}>{hint}</p>}
       </div>
     );
   }
@@ -211,28 +211,28 @@ export default async function OverviewPage({ params, searchParams }: PageProps) 
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
             </svg>
             <span className="text-sm text-gray-800">Create your organization</span>
-            <span className="ml-auto text-xs text-gray-400">Done</span>
+            <span className="ml-auto text-xs text-gray-600">Done</span>
           </li>
           {isOwner ? (
             <li className="flex items-center gap-3">
-              <svg className="w-5 h-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+              <svg className="w-5 h-5 text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" />
               </svg>
               <a
                 href={`/dashboard/${orgSlug}/team`}
-                className={`text-sm ${isOwner ? "text-blue-600 hover:underline" : "text-gray-400"}`}
+                className={`text-sm ${isOwner ? "text-blue-600 hover:underline" : "text-gray-600"}`}
               >
                 Invite a teammate
               </a>
-              <span className="ml-auto text-xs text-gray-400">Owner only</span>
+              <span className="ml-auto text-xs text-gray-600">Owner only</span>
             </li>
           ) : (
             <li className="flex items-center gap-3">
-              <svg className="w-5 h-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+              <svg className="w-5 h-5 text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" />
               </svg>
-              <span className="text-sm text-gray-400">Invite a teammate</span>
-              <span className="ml-auto text-xs text-gray-400">Owner only</span>
+              <span className="text-sm text-gray-600">Invite a teammate</span>
+              <span className="ml-auto text-xs text-gray-600">Owner only</span>
             </li>
           )}
           <li className="flex items-center gap-3">
@@ -241,11 +241,11 @@ export default async function OverviewPage({ params, searchParams }: PageProps) 
             </svg>
             <a
               href={`/dashboard/${orgSlug}/clients/new`}
-              className={`text-sm ${clientCount > 0 ? "text-blue-600 hover:underline" : "text-gray-400"}`}
+              className={`text-sm ${clientCount > 0 ? "text-blue-600 hover:underline" : "text-gray-600"}`}
             >
               Add your first client
             </a>
-            <span className="ml-auto text-xs text-gray-400">
+            <span className="ml-auto text-xs text-gray-600">
               {clientCount > 0 ? "Done" : "Not started"}
             </span>
           </li>
@@ -260,7 +260,7 @@ export default async function OverviewPage({ params, searchParams }: PageProps) 
               >
                 Add your business details
               </a>
-              <span className="ml-auto text-xs text-gray-400">Not started</span>
+              <span className="ml-auto text-xs text-gray-600">Not started</span>
             </li>
           )}
         </ul>

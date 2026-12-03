@@ -7,6 +7,7 @@ import { inviteSchema, type InviteInput } from "@/lib/validators";
 import { generateInviteToken, INVITE_TTL_MS } from "@/lib/invite-token";
 import { sendInviteEmail } from "@/lib/email";
 import { revalidatePath } from "next/cache";
+import { isDemoOrg } from "@/lib/demo-safety";
 
 const PENDING_CAP_PER_ORG = 20;
 
@@ -22,6 +23,7 @@ export type InviteActionState = {
   emailSent?: boolean;
   link?: string;
   email?: string;
+  demoMode?: boolean;
 }
 
 function errorResult(error: "UNAUTHENTICATED" | "NOT_FOUND" | "FORBIDDEN", message: string): InviteActionState {
@@ -116,21 +118,25 @@ export async function createInviteAction(
 
   const link = `${baseUrl()}/invite/${token}`;
 
+  const isDemo = isDemoOrg(guard.ctx.org);
+
   // Send the email. If it fails, keep the invite and return the link so the
-  // owner can copy and share it manually.
+  // owner can copy and share it manually. Demo orgs never call the provider.
   let emailSent = false;
-  try {
-    const result = await sendInviteEmail({
-      to: email,
-      orgName,
-      inviterName: inviterEmail,
-      role,
-      link,
-    });
-    emailSent = result.ok;
-  } catch {
-    // sendInviteEmail never throws, but stay defensive.
-    emailSent = false;
+  if (!isDemo) {
+    try {
+      const result = await sendInviteEmail({
+        to: email,
+        orgName,
+        inviterName: inviterEmail,
+        role,
+        link,
+      });
+      emailSent = result.ok;
+    } catch {
+      // sendInviteEmail never throws, but stay defensive.
+      emailSent = false;
+    }
   }
 
   revalidatePath(`/dashboard/${orgSlug}/team`);
@@ -140,6 +146,7 @@ export async function createInviteAction(
     emailSent,
     link,
     email,
+    demoMode: isDemo,
   };
 }
 
@@ -218,18 +225,22 @@ export async function resendInviteAction(
 
   const link = `${baseUrl()}/invite/${token}`;
 
+  const isDemo = isDemoOrg(guard.ctx.org);
+
   let emailSent = false;
-  try {
-    const result = await sendInviteEmail({
-      to: existing.email,
-      orgName,
-      inviterName: inviterEmail,
-      role: existing.role,
-      link,
-    });
-    emailSent = result.ok;
-  } catch {
-    emailSent = false;
+  if (!isDemo) {
+    try {
+      const result = await sendInviteEmail({
+        to: existing.email,
+        orgName,
+        inviterName: inviterEmail,
+        role: existing.role,
+        link,
+      });
+      emailSent = result.ok;
+    } catch {
+      emailSent = false;
+    }
   }
 
   revalidatePath(`/dashboard/${orgSlug}/team`);
@@ -239,6 +250,7 @@ export async function resendInviteAction(
     emailSent,
     link,
     email: existing.email,
+    demoMode: isDemo,
   };
 }
 

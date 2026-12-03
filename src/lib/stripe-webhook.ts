@@ -218,7 +218,7 @@ async function handleInvoicePaymentCompleted(
     items: { quantity: number; unitAmount: number }[];
   } | null;
   if (!invoice) {
-    return { outcome: "ignored", reason: "invoice_not_found_or_cross_org", orgId };
+    return { outcome: "ignored", reason: "invoice_not_found", orgId };
   }
 
   // A DRAFT invoice was never sent; a payment completion for it is ignored.

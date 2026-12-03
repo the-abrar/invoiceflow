@@ -11,6 +11,7 @@ import { requireOrgAction } from "@/lib/tenant";
 import { tenantDb } from "@/lib/tenant-db";
 import { db } from "@/lib/db";
 import { consumeInvoiceQuota, QuotaExceededError } from "@/lib/plan-limits";
+import { isDemoOrg } from "@/lib/demo-safety";
 import {
   parseInvoiceFormData,
   validateInvoiceFormData,
@@ -74,6 +75,14 @@ export async function createInvoiceAction(
   }
 
   const orgId = guard.ctx.org.id;
+
+  // Demo data limit: max 200 invoices per demo workspace.
+  if (isDemoOrg(guard.ctx.org)) {
+    const invoiceCount = (await tenantDb(orgId).invoice.count()) as unknown as number;
+    if (invoiceCount >= 200) {
+      return { ok: false, message: "Demo data limit reached: this demo workspace allows up to 200 invoices." };
+    }
+  }
 
   const parsed = parseInvoiceFormData(formData);
   if (!parsed.ok) {

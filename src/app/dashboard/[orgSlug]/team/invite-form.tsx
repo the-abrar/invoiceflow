@@ -24,8 +24,8 @@ export function InviteForm({ orgSlug }: InviteFormProps) {
         <input type="hidden" name="orgSlug" value={orgSlug} />
 
         <div className="grid grid-cols-2 gap-3">
-          <label className="text-sm font-medium text-gray-700">Email</label>
-          <label className="text-sm font-medium text-gray-700">Role</label>
+          <label htmlFor="email" className="text-sm font-medium text-gray-700">Email</label>
+          <label htmlFor="role" className="text-sm font-medium text-gray-700">Role</label>
           <input
             id="email"
             name="email"

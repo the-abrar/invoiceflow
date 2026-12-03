@@ -28,3 +28,10 @@ if (mainDirect && testDirect === mainDirect) {
 // Override for this process only; @/lib/db is imported after this file runs.
 process.env.DATABASE_URL = testDb;
 process.env.DIRECT_URL = testDirect;
+
+// Ensure a valid AUTH_SECRET for the test process (dotenv won't override an
+// empty shell variable, and the .env placeholder is shorter than the 32-char
+// minimum enforced by src/lib/env.ts).
+if (!process.env.AUTH_SECRET || process.env.AUTH_SECRET.length < 32) {
+  process.env.AUTH_SECRET = "a".repeat(32);
+}

@@ -17,6 +17,9 @@ const envSchema = z.object({
   STRIPE_WEBHOOK_SECRET: z.string().optional(),
   TEST_DATABASE_URL: z.string().optional(),
   TEST_DIRECT_URL: z.string().optional(),
+  DEMO_ENABLED: z.string().optional().default("false"),
+  DEMO_MAX_ACTIVE: z.string().optional().default("30"),
+  DEMO_TTL_HOURS: z.string().optional().default("24"),
 });
 
 type Env = z.infer<typeof envSchema>;

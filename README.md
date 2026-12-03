@@ -846,6 +846,36 @@ All invoice data is loaded through `tenantDb(ctx.org.id)` with explicit `select`
 ### Dev helpers
 - `npm run dev:seed-invoices <orgSlug> <count> --spread` — seeds data across 12 months in two currencies so the dashboard chart has something to show.
 
+## Demo mode (Day 14)
+
+### How it works
+Demo mode lets anyone spin up a throwaway "demo" organization (`isDemo = true`) with pre-seeded clients and invoices, without needing to register. A demo org is created by `startDemoAction`, which:
+- requires `DEMO_ENABLED` to be exactly `"true"` (otherwise `NOT_FOUND`),
+- creates a demo user (owner) and a demo org with an `demoExpiresAt` set `DEMO_TTL_HOURS` in the future,
+- seeds demo data (8 clients, 30 invoices) into the org's tenant database,
+- signs the user in as the org owner and redirects to `/dashboard/[orgSlug]`.
+
+Demo orgs are rate-limited per IP (`dev:purge-demos` / `startDemoAction` rate limit) and capped by `DEMO_MAX_ACTIVE` concurrent demo orgs. Expired demo orgs are removed by `purgeExpiredDemos`.
+
+### Safety rules (enforced server-side, never only in the UI)
+Demo orgs are a sandbox: nothing in a demo org reaches a real provider.
+- **No real email:** `sendInvoiceAction` and `createInviteAction` skip `sendInvoiceEmail`/`sendInviteEmail` entirely. The invoice still transitions to `SENT` and returns a "Demo mode: no real email is sent" message.
+- **No Stripe:** `startCheckoutAction`, `openPortalAction` and the public `payInvoiceAction` all short-circuit in a demo org (`DEMO_DISABLED` / `NOT_PAYABLE`) and never call the Stripe SDK.
+- **No plan changes:** demo orgs cannot upgrade to Pro (billing actions are disabled).
+- **Data caps:** demo orgs are limited to 100 clients (enforced in `createClientAction`).
+
+Demo data is isolated per org via `tenantDb(orgId)`, and demo-only users are cleaned up by the purge.
+
+### Environment variables
+| Variable | Default | Meaning |
+|---|---|---|
+| `DEMO_ENABLED` | `"false"` | Must be exactly `"true"` to enable demo workspace creation. |
+| `DEMO_MAX_ACTIVE` | `"30"` | Max number of concurrently active demo orgs; above this returns `DEMO_BUSY`. |
+| `DEMO_TTL_HOURS` | `"24"` | Lifetime of a demo org before it becomes eligible for purge. |
+
+### Purge command
+`npm run dev:purge-demos` runs `purgeExpiredDemos(now, limit)`, which deletes only demo orgs whose `demoExpiresAt` is in the past plus demo-only users (demo users who are also members of a non-demo org are kept). It also removes their `StripeEvent` rows. Non-demo orgs are never touched.
+
 ## npm scripts
 
 | Script | Description |
@@ -884,7 +914,7 @@ All invoice data is loaded through `tenantDb(ctx.org.id)` with explicit `select`
 | 11 | Stripe webhooks — keep Organization.plan in sync with verified Stripe subscription events | Done |
 | 12 | Public invoice page + client invoice payments (checkout.session.completed mode=payment) | Done |
 | 13 | Dashboard Overview (3 KPI cards + 12-month revenue chart, per-currency, tenant-scoped) | Done |
-| 14 | Advanced filtering, search, pagination | |
+| 14 | Demo mode: isolated demo workspaces, safety rules, purge command | Done |
 | 15 | Audit log, activity feed, performance, production hardening, launch | |
 
 ## License

@@ -37,6 +37,8 @@ export function rateLimit(identifier: string): { allowed: boolean; remaining: nu
   return windowedRateLimit(identifier, MAX_ATTEMPTS, WINDOW_MS);
 }
 
+export { windowedRateLimit };
+
 // 30 PDF downloads per user per minute. Production should use Redis/Upstash.
 export function pdfRateLimit(identifier: string, now?: number): { allowed: boolean; remaining: number; resetAt: number } {
   return windowedRateLimit(identifier, 30, 60 * 1000, now);

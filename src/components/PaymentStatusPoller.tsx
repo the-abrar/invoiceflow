@@ -4,13 +4,13 @@
 // Polls the invoice status API and re-renders when the invoice transitions to
 // PAID. Falls back to showing the Pay Now button when not paid.
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { PayNowButton } from "./PayNowButton";
 
 export interface PaymentStatusPollerProps {
   publicId: string;
   status: string;
-  onPaid: () => void;
+  onPaid?: () => void;
   pollInterval?: number;
 }
 
@@ -21,6 +21,10 @@ export function PaymentStatusPoller({
   pollInterval = 5000,
 }: PaymentStatusPollerProps) {
   const [paid, setPaid] = useState(status === "PAID");
+
+  const handlePaid = useCallback(() => {
+    onPaid?.();
+  }, [onPaid]);
 
   useEffect(() => {
     if (paid) return;
@@ -37,7 +41,7 @@ export function PaymentStatusPoller({
           const data = await res.json();
           if (data.paid && !cancelled) {
             setPaid(true);
-            onPaid();
+            handlePaid();
             return;
           }
         }
@@ -55,7 +59,7 @@ export function PaymentStatusPoller({
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [publicId, paid, pollInterval, onPaid]);
+  }, [publicId, paid, pollInterval, handlePaid]);
 
   if (paid) {
     return (

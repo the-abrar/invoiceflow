@@ -35,6 +35,7 @@ vi.mock("@/lib/stripe", () => ({
 
 import Stripe from "stripe";
 import { db } from "@/lib/db";
+import { calcTotals } from "@/lib/money";
 import { POST, GET } from "@/app/api/webhooks/stripe/route";
 import { auth } from "@/lib/auth";
 import { createInvoiceAction } from "@/app/dashboard/[orgSlug]/invoices/actions";
@@ -158,6 +159,74 @@ function checkoutEvent(orgId: string, overrides: Partial<{ mode: string; payment
       },
     },
   };
+}
+
+function paymentEvent(
+  orgId: string,
+  invoiceId: string,
+  overrides: Partial<{
+    amount_total: number;
+    currency: string;
+    payment_status: string;
+    id: string;
+    created: number;
+    customer: string | null;
+    payment_intent: string | null;
+  }> = {},
+) {
+  const eventId = overrides.id ?? nextEventId();
+  cleanupStripeEventIds.push(eventId);
+  return {
+    id: eventId,
+    type: "checkout.session.completed",
+    created: overrides.created ?? nowSeconds(),
+    livemode: false,
+    data: {
+      object: {
+        id: `cs_pay_${eventId}`,
+        mode: "payment",
+        payment_status: overrides.payment_status ?? "paid",
+        subscription: null,
+        customer: overrides.customer ?? `cus_pay_${RUN_SUFFIX}`,
+        metadata: { orgId, invoiceId },
+        client_reference_id: invoiceId,
+        payment_intent: overrides.payment_intent ?? `pi_pay_${eventId}`,
+        amount_total: overrides.amount_total ?? 1000,
+        currency: overrides.currency ?? "gbp",
+      },
+    },
+  };
+}
+
+async function seedSentInvoice(
+  orgId: string,
+  overrides: {
+    currency?: "GBP" | "USD" | "EUR";
+    vatBps?: number;
+    status?: "SENT" | "DRAFT" | "PAID";
+    items: { quantity: number; unitAmount: number }[];
+  },
+) {
+  const totals = calcTotals(overrides.items, overrides.vatBps ?? 2000);
+  const client = await db.client.create({
+    data: { orgId, name: "Payment Client", email: mkEmail("client") },
+  });
+  cleanupClientIds.push(client.id);
+  const invoice = await db.invoice.create({
+    data: {
+      orgId,
+      clientId: client.id,
+      number: 5000 + Math.floor(Math.random() * 1000),
+      status: overrides.status ?? "SENT",
+      currency: overrides.currency ?? "GBP",
+      vatBps: overrides.vatBps ?? 2000,
+      issueDate: new Date(),
+      dueDate: new Date(Date.now() + 86400000),
+      items: { create: overrides.items.map((it, i) => ({ description: "Line", ...it, position: i })) },
+    },
+    select: { id: true, status: true },
+  });
+  return { invoiceId: invoice.id, total: totals.total };
 }
 
 async function assertOrgPlan(orgId: string, plan: "FREE" | "PRO") {
@@ -754,5 +823,162 @@ describe("stripe webhooks (Neon test branch)", () => {
     await assertStripeEventOutcome(event.id, "PROCESSED");
     const row = await db.stripeEvent.findUnique({ where: { id: event.id }, select: { reason: true } });
     expect(row?.reason).toBeNull();
+  });
+
+  it("case 18: checkout.payment amount mismatch ignored; invoice stays SENT; reason amount_mismatch; 200", async () => {
+    const orgA = await seedOrg("FREE", `cus_r_${RUN_SUFFIX}`);
+    const { invoiceId, total } = await seedSentInvoice(orgA.id, {
+      currency: "GBP",
+      vatBps: 2000,
+      items: [{ quantity: 1, unitAmount: 1000 }],
+    });
+    // Session total (1300) != server recomputed total.
+    const event = paymentEvent(orgA.id, invoiceId, { amount_total: total + 300, currency: "gbp", customer: `cus_r_${RUN_SUFFIX}` });
+    const res = await post(event);
+    expect(res.status).toBe(200);
+    expect(res.json.received).toBe(true);
+
+    const refreshed = await db.invoice.findUnique({ where: { id: invoiceId }, select: { status: true } });
+    expect(refreshed!.status).toBe("SENT");
+    await assertStripeEventOutcome(event.id, "IGNORED");
+    const row = await db.stripeEvent.findUnique({ where: { id: event.id }, select: { reason: true } });
+    expect(row?.reason).toBe("amount_mismatch");
+  });
+
+  it("case 19: checkout.payment currency mismatch ignored; invoice stays SENT; reason amount_mismatch; 200", async () => {
+    const orgA = await seedOrg("FREE", `cus_s_${RUN_SUFFIX}`);
+    const unitAmount = 1234;
+    const expectedTotal = calcTotals([{ quantity: 1, unitAmount }], 0).total;
+    const { invoiceId, total } = await seedSentInvoice(orgA.id, {
+      currency: "GBP",
+      vatBps: 0,
+      items: [{ quantity: 1, unitAmount }],
+    });
+    expect(total).toBe(expectedTotal);
+    // Session currency (usd) != invoice currency (GBP).
+    const event = paymentEvent(orgA.id, invoiceId, { amount_total: total, currency: "usd", customer: `cus_s_${RUN_SUFFIX}` });
+    const res = await post(event);
+    expect(res.status).toBe(200);
+    expect(res.json.received).toBe(true);
+
+    const refreshed = await db.invoice.findUnique({ where: { id: invoiceId }, select: { status: true } });
+    expect(refreshed!.status).toBe("SENT");
+    await assertStripeEventOutcome(event.id, "IGNORED");
+    const row = await db.stripeEvent.findUnique({ where: { id: event.id }, select: { reason: true } });
+    expect(row?.reason).toBe("amount_mismatch");
+  });
+
+  it("case 20: checkout.payment rounding-sensitive exact match succeeds; invoice becomes PAID", async () => {
+    const orgA = await seedOrg("FREE", `cus_t_${RUN_SUFFIX}`);
+    // subtotal 999, vatBps 2000 -> vat = floor((999*2000+5000)/10000) = 200, total 1199.
+    const { invoiceId, total } = await seedSentInvoice(orgA.id, {
+      currency: "GBP",
+      vatBps: 2000,
+      items: [{ quantity: 1, unitAmount: 999 }],
+    });
+    expect(total).toBe(1199);
+    const event = paymentEvent(orgA.id, invoiceId, { amount_total: total, currency: "gbp", customer: `cus_t_${RUN_SUFFIX}` });
+    const res = await post(event);
+    expect(res.status).toBe(200);
+    expect(res.json.received).toBe(true);
+
+    const refreshed = await db.invoice.findUnique({ where: { id: invoiceId }, select: { status: true } });
+    expect(refreshed!.status).toBe("PAID");
+    await assertStripeEventOutcome(event.id, "PROCESSED");
+  });
+
+  it("case 21: checkout.payment for another org's invoice ignored; reason invoice_not_found; 200", async () => {
+    const orgA = await seedOrg("FREE", `cus_u_${RUN_SUFFIX}`);
+    const orgB = await seedOrg("FREE", `cus_v_${RUN_SUFFIX}`);
+    const { invoiceId } = await seedSentInvoice(orgB.id, {
+      currency: "GBP",
+      vatBps: 0,
+      items: [{ quantity: 1, unitAmount: 1000 }],
+    });
+    // Session metadata orgId = orgA but invoice belongs to orgB.
+    const event = paymentEvent(orgA.id, invoiceId, { amount_total: 1000, currency: "gbp", customer: `cus_u_${RUN_SUFFIX}` });
+    const res = await post(event);
+    expect(res.status).toBe(200);
+    expect(res.json.received).toBe(true);
+
+    const refreshed = await db.invoice.findUnique({ where: { id: invoiceId }, select: { status: true } });
+    expect(refreshed!.status).toBe("SENT");
+    await assertStripeEventOutcome(event.id, "IGNORED");
+    const row = await db.stripeEvent.findUnique({ where: { id: event.id }, select: { reason: true } });
+    expect(row?.reason).toBe("invoice_not_found");
+  });
+
+  it("case 22: checkout.payment for a DRAFT invoice ignored; reason invoice_not_sent; stays DRAFT", async () => {
+    const orgA = await seedOrg("FREE", `cus_w_${RUN_SUFFIX}`);
+    const { invoiceId } = await seedSentInvoice(orgA.id, {
+      currency: "GBP",
+      vatBps: 0,
+      status: "DRAFT",
+      items: [{ quantity: 1, unitAmount: 1000 }],
+    });
+    const event = paymentEvent(orgA.id, invoiceId, { amount_total: 1000, currency: "gbp", customer: `cus_w_${RUN_SUFFIX}` });
+    const res = await post(event);
+    expect(res.status).toBe(200);
+    expect(res.json.received).toBe(true);
+
+    const refreshed = await db.invoice.findUnique({ where: { id: invoiceId }, select: { status: true } });
+    expect(refreshed!.status).toBe("DRAFT");
+    await assertStripeEventOutcome(event.id, "IGNORED");
+    const row = await db.stripeEvent.findUnique({ where: { id: event.id }, select: { reason: true } });
+    expect(row?.reason).toBe("invoice_not_sent");
+  });
+
+  it("case 23: checkout.payment for an already-PAID invoice ignored; reason already_paid; no second PAID event", async () => {
+    const orgA = await seedOrg("FREE", `cus_x_${RUN_SUFFIX}`);
+    const { invoiceId } = await seedSentInvoice(orgA.id, {
+      currency: "GBP",
+      vatBps: 0,
+      items: [{ quantity: 1, unitAmount: 1000 }],
+    });
+
+    const first = await post(paymentEvent(orgA.id, invoiceId, { amount_total: 1000, currency: "gbp", customer: `cus_x_${RUN_SUFFIX}` }));
+    expect(first.status).toBe(200);
+    let refreshed = await db.invoice.findUnique({ where: { id: invoiceId }, select: { status: true } });
+    expect(refreshed!.status).toBe("PAID");
+    const paidEventsAfterFirst = await db.invoiceEvent.count({
+      where: { invoiceId, type: "PAID" },
+    });
+    expect(paidEventsAfterFirst).toBe(1);
+
+    // A second, different event for the same invoice: already paid.
+    const secondEvent = paymentEvent(orgA.id, invoiceId, { amount_total: 1000, currency: "gbp", customer: `cus_x_${RUN_SUFFIX}` });
+    const second = await post(secondEvent);
+    expect(second.status).toBe(200);
+    expect(second.json.received).toBe(true);
+    refreshed = await db.invoice.findUnique({ where: { id: invoiceId }, select: { status: true } });
+    expect(refreshed!.status).toBe("PAID");
+    await assertStripeEventOutcome(secondEvent.id, "IGNORED");
+    const secondRow = await db.stripeEvent.findUnique({ where: { id: secondEvent.id }, select: { reason: true } });
+    expect(secondRow?.reason).toBe("already_paid");
+    const paidEventsAfterSecond = await db.invoiceEvent.count({ where: { invoiceId, type: "PAID" } });
+    expect(paidEventsAfterSecond).toBe(1);
+  });
+
+  it("case 24: 5 parallel identical checkout.payment events apply the PAID transition once", async () => {
+    const orgA = await seedOrg("FREE", `cus_y_${RUN_SUFFIX}`);
+    const { invoiceId } = await seedSentInvoice(orgA.id, {
+      currency: "USD",
+      vatBps: 0,
+      items: [{ quantity: 1, unitAmount: 2500 }],
+    });
+    const event = paymentEvent(orgA.id, invoiceId, { amount_total: 2500, currency: "usd", customer: `cus_y_${RUN_SUFFIX}` });
+
+    const results = await Promise.all(Array.from({ length: 5 }).map(() => post(event)));
+    for (const r of results) {
+      expect(r.status).toBe(200);
+      expect(r.json.received).toBe(true);
+    }
+
+    const refreshed = await db.invoice.findUnique({ where: { id: invoiceId }, select: { status: true } });
+    expect(refreshed!.status).toBe("PAID");
+    await assertStripeEventCount(event.id, 1);
+    await assertStripeEventOutcome(event.id, "PROCESSED");
+    const paidEvents = await db.invoiceEvent.count({ where: { invoiceId, type: "PAID" } });
+    expect(paidEvents).toBe(1);
   });
 });

@@ -12,6 +12,8 @@ export function FormField({
   defaultValue,
   onChange,
   disabled,
+  children,
+  className,
   ...rest
 }: React.InputHTMLAttributes<HTMLInputElement> & {
   label: string;
@@ -38,11 +40,12 @@ export function FormField({
         disabled={disabled}
         className={`w-full px-3 py-2 border rounded-md ${
           errorMessages.length > 0 ? "border-red-500 focus:ring-red-500" : "border-gray-300 focus:ring-blue-500"
-        } ${rest.className ?? ""} focus:outline-none focus:ring-1 transition-colors`}
+        } ${className ?? ""} focus:outline-none focus:ring-1 transition-colors`}
         aria-invalid={errorMessages.length > 0 ? "true" : "false"}
         aria-describedby={errorMessages.length > 0 ? `${id}-error` : undefined}
         {...rest}
       />
+      {children}
       {errorMessages.length > 0 && (
         <p id={`${id}-error`} className="mt-1 text-sm text-red-600" role="alert">
           {errorMessages.join(" ")}

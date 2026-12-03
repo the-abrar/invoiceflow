@@ -9,9 +9,18 @@ import { calcTotals } from "@/lib/money";
 import { notFound } from "next/navigation";
 import { isValidPublicId, toPublicInvoiceView } from "@/lib/public-invoice";
 import { PaymentStatusPoller } from "@/components/PaymentStatusPoller";
+import type { Metadata } from "next";
 
 interface InvoicePublicPageProps {
   params: Promise<{ publicId: string }>;
+}
+
+export async function generateMetadata({ params }: InvoicePublicPageProps): Promise<Metadata> {
+  const { publicId } = await params;
+  return {
+    title: `Invoice ${publicId} - InvoiceFlow`,
+    robots: { index: false, follow: false },
+  };
 }
 
 export default async function InvoicePublicPage({
@@ -122,15 +131,16 @@ export default async function InvoicePublicPage({
       </div>
 
       <div className="mb-6">
-        <table className="w-full border-collapse text-left">
-          <thead>
-            <tr className="border-b border-gray-200">
-              <th className="pb-3 text-xs font-semibold text-gray-500 uppercase">Description</th>
-              <th className="pb-3 text-xs font-semibold text-gray-500 uppercase text-right">Qty</th>
-              <th className="pb-3 text-xs font-semibold text-gray-500 uppercase text-right">Unit</th>
-              <th className="pb-3 text-xs font-semibold text-gray-500 uppercase text-right">Amount</th>
-            </tr>
-          </thead>
+        <div className="min-w-0 overflow-x-auto">
+          <table className="w-full border-collapse text-left" aria-label="Invoice line items">
+            <thead>
+              <tr className="border-b border-gray-200">
+                <th scope="col" className="pb-3 text-xs font-semibold text-gray-500 uppercase">Description</th>
+                <th scope="col" className="pb-3 text-xs font-semibold text-gray-500 uppercase text-right">Qty</th>
+                <th scope="col" className="pb-3 text-xs font-semibold text-gray-500 uppercase text-right">Unit</th>
+                <th scope="col" className="pb-3 text-xs font-semibold text-gray-500 uppercase text-right">Amount</th>
+              </tr>
+            </thead>
           <tbody>
             {view.lines.map((line) => (
               <tr key={line.description} className="border-b border-gray-100">
@@ -142,6 +152,7 @@ export default async function InvoicePublicPage({
             ))}
           </tbody>
         </table>
+        </div>
       </div>
 
       {view.status === "PAID" && (
@@ -153,11 +164,7 @@ export default async function InvoicePublicPage({
 
       {view.status !== "PAID" && (
         <div className="mt-6">
-          <PaymentStatusPoller
-            publicId={publicId}
-            status={view.status}
-            onPaid={() => {}}
-          />
+          <PaymentStatusPoller publicId={publicId} status={view.status} />
         </div>
       )}
 

@@ -24,6 +24,7 @@ import {
   validateMarkPaidFormData,
   isValidEmail,
 } from "@/lib/validators/status";
+import { isDemoOrg } from "@/lib/demo-safety";
 
 const RATE_LIMIT_WINDOW_MS = 60 * 1000;
 const MAX_EMAIL_COUNT = 10;
@@ -177,6 +178,8 @@ export async function sendInvoiceAction(
   const totals = calcTotals(invoice.items, invoice.vatBps);
   const emailOn = sendEmail && !markSentAnyway;
 
+  const isDemo = isDemoOrg(guard.ctx.org);
+
   if (emailOn) {
     if (!invoice.client || !isValidEmail(invoice.client.email)) {
       return { fieldErrors: { sendEmail: ["Client email is required to send by email"] } };
@@ -188,28 +191,29 @@ export async function sendInvoiceAction(
       return { ok: false, error: "RATE_LIMITED", message: "This invoice has reached its email limit." };
     }
 
-    const replyTo = await senderEmail();
-    const clientEmail = invoice.client!.email;
-    const emailResult = await sendInvoiceEmail(
-      invoiceEmailInput(guard.ctx.org.name, replyTo, invoice, totals, message)
-    );
+    if (!isDemo) {
+      const replyTo = await senderEmail();
+      const emailResult = await sendInvoiceEmail(
+        invoiceEmailInput(guard.ctx.org.name, replyTo, invoice, totals, message)
+      );
 
-    if (!emailResult.ok) {
-      await tenantDb(orgId).invoiceEvent.create({
-        data: {
-          orgId,
-          invoiceId,
-          type: "EMAIL_FAILED",
-          actorUserId: userId,
-          meta: { to: maskEmail(invoice.client.email), reason: emailResult.error },
-        },
-      });
-      return {
-        ok: false,
-        error: "EMAIL_FAILED",
-        canMarkSentAnyway: true,
-        message: `The email could not be sent: ${emailResult.error}`,
-      };
+      if (!emailResult.ok) {
+        await tenantDb(orgId).invoiceEvent.create({
+          data: {
+            orgId,
+            invoiceId,
+            type: "EMAIL_FAILED",
+            actorUserId: userId,
+            meta: { to: maskEmail(invoice.client.email), reason: emailResult.error },
+          },
+        });
+        return {
+          ok: false,
+          error: "EMAIL_FAILED",
+          canMarkSentAnyway: true,
+          message: `The email could not be sent: ${emailResult.error}`,
+        };
+      }
     }
 
     let transitionOk = false;
@@ -225,7 +229,7 @@ export async function sendInvoiceAction(
             invoiceId,
             type: "EMAIL_SENT",
             actorUserId: userId,
-            meta: { to: clientEmail },
+            meta: { to: invoice.client!.email },
           },
         });
         return true;
@@ -239,7 +243,11 @@ export async function sendInvoiceAction(
 
     revalidatePath(`/dashboard/${orgSlug}/invoices`);
     revalidatePath(`/dashboard/${orgSlug}/invoices/${invoiceId}`);
-    return { ok: true, message: "Invoice sent", invoiceId };
+    return {
+      ok: true,
+      message: isDemo ? "Demo mode: no real email is sent" : "Invoice sent",
+      invoiceId,
+    };
   }
 
   // No email: just transition DRAFT -> SENT (also used by "Mark as sent anyway").
@@ -299,9 +307,13 @@ export async function resendInvoiceEmailAction(
   const replyTo = await senderEmail();
   const clientEmail = invoice.client!.email;
   const totals = calcTotals(invoice.items, invoice.vatBps);
-  const emailResult = await sendInvoiceEmail(invoiceEmailInput(guard.ctx.org.name, replyTo, invoice, totals, null));
+  const isDemo = isDemoOrg(guard.ctx.org);
+  let emailResult: { ok: boolean; error?: string } | null = null;
+  if (!isDemo) {
+    emailResult = await sendInvoiceEmail(invoiceEmailInput(guard.ctx.org.name, replyTo, invoice, totals, null));
+  }
 
-  if (!emailResult.ok) {
+  if (emailResult && !emailResult.ok) {
     await tenantDb(orgId).invoiceEvent.create({
       data: {
         orgId,
@@ -336,7 +348,11 @@ export async function resendInvoiceEmailAction(
 
   revalidatePath(`/dashboard/${orgSlug}/invoices`);
   revalidatePath(`/dashboard/${orgSlug}/invoices/${invoiceId}`);
-  return { ok: true, message: "Invoice re-emailed", invoiceId };
+  return {
+    ok: true,
+    message: isDemo ? "Demo mode: no real email is sent" : "Invoice re-emailed",
+    invoiceId,
+  };
 }
 
 /**

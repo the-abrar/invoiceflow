@@ -159,7 +159,7 @@ export default async function InvoiceViewPage({ params }: PageProps) {
                 </Link>
               )}
             </div>
-            <div className="overflow-x-auto">
+            <div className="min-w-0 overflow-x-auto">
               <table className="w-full text-left text-sm text-gray-700">
                 <thead>
                   <tr className="bg-gray-50 border-b border-gray-200">

@@ -18,6 +18,12 @@ export const metadata: Metadata = {
     default: "InvoiceFlow",
   },
   description: "Multi-tenant B2B invoicing for modern teams.",
+  openGraph: {
+    title: "InvoiceFlow",
+    description: "Multi-tenant B2B invoicing for modern teams.",
+    siteName: "InvoiceFlow",
+    type: "website",
+  },
   icons: {
     icon: "/favicon.svg",
     apple: "/favicon.svg",

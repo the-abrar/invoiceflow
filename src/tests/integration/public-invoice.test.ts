@@ -157,13 +157,14 @@ function paymentEvent(invoiceId: string, orgId: string, overrides: Partial<{ pay
       object: {
         id: `cs_test_${eventSeq}`,
         mode: "payment",
+        currency: "GBP",
         payment_status: overrides.payment_status ?? "paid",
         subscription: null,
         customer: `cus_seed_${RUN_SUFFIX}_${orgSeq}`,
         metadata: { orgId, invoiceId },
         client_reference_id: invoiceId,
         payment_intent: `pi_test_${eventSeq}`,
-        amount_total: overrides.amount_total ?? 16000,
+        amount_total: overrides.amount_total ?? 19200,
       },
     },
   };

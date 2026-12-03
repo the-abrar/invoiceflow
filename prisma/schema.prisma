@@ -52,8 +52,11 @@ model User {
   email        String   @unique
   name         String?
   passwordHash String
+  isDemo       Boolean  @default(false)
   createdAt    DateTime @default(now())
   memberships  Membership[]
+
+  @@index([isDemo])
 }
 
 model Organization {
@@ -63,8 +66,12 @@ model Organization {
   plan                 Plan           @default(FREE)
   defaultCurrency      String         @default("GBP")
   nextInvoiceNumber    Int            @default(1) // atomic per-org invoice number counter
+  isDemo               Boolean        @default(false)
+  demoExpiresAt        DateTime?
   stripeCustomerId     String?        @unique
   stripeSubscriptionId String?        @unique
+
+  @@index([isDemo, demoExpiresAt])
   // Stripe subscription lifecycle, updated ONLY by signature-verified webhooks
   // (Day 11) or the dev helper `dev:set-plan`. Never from redirect URLs or
   // client input.

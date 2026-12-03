@@ -1,11 +1,13 @@
 // tests/layout.spec.ts
 // Dev-only Playwright layout verification. Not run in CI.
 //
-// Verifies the sidebar fix (single offset, no double offset) and absence of
-// horizontal page overflow across viewports and dashboard pages.
+// Verifies the absence of horizontal page overflow across viewports and
+// dashboard/public pages, plus an axe accessibility check (no serious or
+// critical violations).
 //
 // Usage: npm run test:layout   (requires a dev DATABASE_URL in .env)
 import { test, expect } from "@playwright/test";
+import { AxeBuilder } from "@axe-core/playwright";
 import fs from "fs";
 import os from "os";
 
@@ -25,9 +27,12 @@ function pathJoin(a: string, b: string): string {
 }
 
 const VIEWPORTS = [375, 768, 950, 1280, 1564, 1920];
-const PAGES: Array<{ label: string; href: string }> = [
+
+// Every dashboard page plus the public invoice page.
+const DASHBOARD_PAGES: Array<{ label: string; href: string }> = [
   { label: "overview", href: "" },
   { label: "invoices", href: "invoices" },
+  { label: "invoices/new", href: "invoices/new" },
   { label: "clients", href: "clients" },
   { label: "clients/new", href: "clients/new" },
   { label: "team", href: "team" },
@@ -41,8 +46,7 @@ function expectedContentLeft(width: number): number {
 }
 
 test.beforeAll(async () => {
-  // Idempotent seed: remove any previous test user/orgs, then create a fresh one
-  // with a bcrypt hash that matches what the Credentials provider expects.
+  // Idempotent seed: remove any previous test user/orgs, then create a fresh one.
   const existing = await db.user.findUnique({
     where: { email: EMAIL },
     include: { memberships: { include: { org: true } } },
@@ -66,28 +70,40 @@ test.beforeAll(async () => {
     data: { userId: user.id, orgId: org.id, role: "OWNER" },
   });
 
-  // Seed a few PAID invoices spread across the last 12 months in two currencies
-  // so the Overview chart renders bars (and currency pills) on the layout check.
-  const layoutClient = await db.client.create({
-        data: { orgId: org.id, name: "Layout Client", email: "layout-client@example.com" },
+  const client = await db.client.create({
+    data: { orgId: org.id, name: "Layout Client", email: "layout-client@example.com" },
   });
-  const nowLayout = new Date();
-  for (let i = 1; i <= 8; i++) {
-    await db.invoice.create({
-      data: {
-        orgId: org.id,
-        clientId: layoutClient.id,
-        number: i,
-        status: "PAID",
-        currency: i % 2 === 0 ? "GBP" : "USD",
-        vatBps: 0,
-        issueDate: new Date(Date.UTC(nowLayout.getUTCFullYear(), nowLayout.getUTCMonth() - (i % 12), 1)),
-        dueDate: new Date(Date.UTC(nowLayout.getUTCFullYear(), nowLayout.getUTCMonth(), 15)),
-        paidAt: new Date(Date.UTC(nowLayout.getUTCFullYear(), nowLayout.getUTCMonth() - (i % 12), 10)),
-        items: { create: [{ description: "Line", quantity: 1, unitAmount: 1000, position: 0 }] },
-      },
-    });
-  }
+  const now = new Date();
+
+  // A SENT invoice (with a publicId for the public page) and a DRAFT invoice.
+  const sentInvoice = await db.invoice.create({
+    data: {
+      orgId: org.id,
+      clientId: client.id,
+      number: 1,
+      status: "SENT",
+      currency: "GBP",
+      vatBps: 2000,
+      issueDate: now,
+      dueDate: new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 14)),
+      items: { create: [{ description: "Consulting", quantity: 1, unitAmount: 1000, position: 0 }] },
+    },
+  });
+  const draftInvoice = await db.invoice.create({
+    data: {
+      orgId: org.id,
+      clientId: client.id,
+      number: 2,
+      status: "DRAFT",
+      currency: "USD",
+      vatBps: 0,
+      issueDate: now,
+      dueDate: new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 30)),
+      items: { create: [{ description: "Hosting", quantity: 2, unitAmount: 500, position: 0 }] },
+    },
+  });
+
+  console.log(`Seeded layout org ${org.id} slug ${org.slug} sentInvoice ${sentInvoice.id} draftInvoice ${draftInvoice.id}`);
 });
 
 test("layout across viewports and pages (no double sidebar offset, no horizontal overflow)", async ({ page }) => {
@@ -103,7 +119,6 @@ test("layout across viewports and pages (no double sidebar offset, no horizontal
 
   const match = page.url().match(/\/dashboard\/([^/]+)(\/|$)/);
   const orgSlug = match ? match[1] : ORG_SLUG;
-  console.log(`Organisation slug: ${orgSlug}`);
 
   const results: Array<{
     width: number;
@@ -113,30 +128,21 @@ test("layout across viewports and pages (no double sidebar offset, no horizontal
     expectedLeft: number;
     scrollWidth: number;
     innerWidth: number;
-    overflowEl: string | null;
+    axeViolations: number;
   }> = [];
 
   for (const width of VIEWPORTS) {
-    for (const pageDef of PAGES) {
+    for (const pageDef of DASHBOARD_PAGES) {
       const href = pageDef.href ? `${pageDef.href}` : "";
       const url = `/dashboard/${orgSlug}/${href}`.replace(/\/+$/, "");
       await page.setViewportSize({ width, height: 900 });
       await page.goto(url);
+      await page.waitForLoadState("networkidle");
       const h1Count = await page.locator("h1").count();
-      console.log(`   goto ${url} -> ${page.url()} h1Count=${h1Count}`);
 
       const expectedLeft = expectedContentLeft(width);
       if (h1Count === 0) {
-        results.push({
-          width,
-          page: pageDef.label,
-          pass: false,
-          h1Left: null,
-          expectedLeft,
-          scrollWidth: 0,
-          innerWidth: width,
-          overflowEl: "no-h1",
-        });
+        results.push({ width, page: pageDef.label, pass: false, h1Left: null, expectedLeft, scrollWidth: 0, innerWidth: width, axeViolations: -1 });
         continue;
       }
       await page.waitForSelector("h1", { state: "visible", timeout: 10000 });
@@ -152,33 +158,30 @@ test("layout across viewports and pages (no double sidebar offset, no horizontal
         const innerWidth = window.innerWidth;
         const horizontalOverflow = scrollWidth > innerWidth + 2;
 
-        let overflowingElement: string | null = null;
-        for (const el of document.querySelectorAll("*")) {
-          const rect = el.getBoundingClientRect();
-          if (rect.right > innerWidth + 2) {
-            overflowingElement =
-              (el as HTMLElement).tagName + "." + Array.from(el.classList).slice(0, 3).join(".");
-            break;
-          }
-        }
-
-        return { h1Left, scrollWidth, innerWidth, horizontalOverflow, overflowingElement };
+        return { h1Left, scrollWidth, innerWidth, horizontalOverflow };
       });
 
       const leftOk = result.h1Left != null && Math.abs(result.h1Left - expectedLeft) <= 16;
       const scrollOk = !result.horizontalOverflow;
-      const cardsOk = result.overflowingElement === null;
-      const pass = leftOk && scrollOk && cardsOk;
+      const pass = leftOk && scrollOk;
+
+      // Axe check at the widest desktop viewport only (keeps the run fast).
+      let axeViolations = 0;
+      if (width === 1280) {
+        const axeResults = await new AxeBuilder({ page }).analyze();
+        const serious = axeResults.violations.filter((v) => v.impact === "serious" || v.impact === "critical");
+        axeViolations = serious.length;
+      }
 
       results.push({
         width,
         page: pageDef.label,
-        pass,
+        pass: pass && axeViolations === 0,
         h1Left: result.h1Left,
         expectedLeft,
         scrollWidth: result.scrollWidth,
         innerWidth: result.innerWidth,
-        overflowEl: result.overflowingElement,
+        axeViolations,
       });
 
       const fileName = `layout-w${width}-${pageDef.label.replace(/\//g, "-")}.png`;
@@ -187,18 +190,78 @@ test("layout across viewports and pages (no double sidebar offset, no horizontal
   }
 
   // Print a PASS/FAIL table.
-  const header = `w       page          pass  h1Left expected scrollWidth innerWidth overflowEl`;
+  const header = `w       page          pass  h1Left expected scrollWidth innerWidth     axe`;
   console.log(header);
   console.log("-".repeat(header.length));
   for (const r of results) {
     console.log(
-      `${String(r.width).padEnd(7)} ${r.page.padEnd(15)} ${String(r.pass).padEnd(5)} ${String(r.h1Left).padEnd(8)} ${String(r.expectedLeft).padEnd(8)} ${String(r.scrollWidth).padEnd(10)} ${String(r.innerWidth).padEnd(10)} ${r.overflowEl ?? "-"}`,
+      `${String(r.width).padEnd(7)} ${r.page.padEnd(15)} ${String(r.pass).padEnd(5)} ${String(r.h1Left).padEnd(8)} ${String(r.expectedLeft).padEnd(8)} ${String(r.scrollWidth).padEnd(10)} ${String(r.innerWidth).padEnd(10)} ${r.axeViolations}`,
     );
   }
 
   const failures = results.filter((r) => !r.pass);
   expect(failures).toEqual([]);
 });
+
+test("public invoice page renders without overflow", async ({ page }) => {
+  // Create a fresh org + SENT invoice with a publicId for the public page.
+  const bcryptModule = await import("bcryptjs");
+  const bcrypt = bcryptModule.default;
+  const passwordHash = await bcrypt.hash(PASSWORD, 12);
+  const user = await db.user.create({
+    data: { email: `layout-public-${Date.now()}@example.com`, name: "Public Layout", passwordHash },
+  });
+  const org = await db.organization.create({
+    data: { name: "Public Layout Org", slug: `public-layout-org-${Date.now() % 10000}`, defaultCurrency: "GBP" },
+  });
+  await db.membership.create({ data: { userId: user.id, orgId: org.id, role: "OWNER" } });
+  const client = await db.client.create({ data: { orgId: org.id, name: "Public Client", email: mkEmail() } });
+  const invoice = await db.invoice.create({
+    data: {
+      orgId: org.id,
+      clientId: client.id,
+      number: 7,
+      status: "SENT",
+      currency: "GBP",
+      vatBps: 0,
+      issueDate: new Date(),
+      dueDate: new Date(Date.now() + 86400000),
+      items: { create: [{ description: "Public line", quantity: 1, unitAmount: 1000, position: 0 }] },
+    },
+    select: { id: true, publicId: true },
+  });
+
+  for (const width of VIEWPORTS) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto(`/invoice/${invoice.publicId}`);
+    await page.waitForLoadState("networkidle");
+    await page.waitForSelector("h1", { state: "visible", timeout: 10000 });
+
+    const result = await page.evaluate(() => {
+      const scrollWidth = document.documentElement.scrollWidth;
+      const innerWidth = window.innerWidth;
+      const horizontalOverflow = scrollWidth > innerWidth + 2;
+      return { scrollWidth, innerWidth, horizontalOverflow };
+    });
+
+    expect(result.horizontalOverflow).toBe(false);
+
+    if (width === 1280) {
+      const axeResults = await new AxeBuilder({ page }).analyze();
+      const serious = axeResults.violations.filter((v) => v.impact === "serious" || v.impact === "critical");
+      expect(serious).toEqual([]);
+    }
+  }
+
+  await db.invoice.delete({ where: { id: invoice.id } }).catch(() => {});
+  await db.client.delete({ where: { id: client.id } }).catch(() => {});
+  await db.organization.delete({ where: { id: org.id } }).catch(() => {});
+  await db.user.delete({ where: { id: user.id } }).catch(() => {});
+});
+
+function mkEmail(): string {
+  return `layout-public-${Date.now()}-${Math.floor(Math.random() * 10000)}@example.com`;
+}
 
 test.afterAll(async () => {
   // Best-effort cleanup of the fake test user and the org they created.

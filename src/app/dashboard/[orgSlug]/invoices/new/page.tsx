@@ -53,7 +53,7 @@ export default async function NewInvoicePage({ params }: PageProps) {
       <InvoiceForm
         mode="create"
         orgSlug={orgSlug}
-        clients={clients}
+        clients={clients.map((c) => ({ id: c.id, name: c.name }))}
         defaultCurrency={(org?.defaultCurrency ?? "GBP") as "GBP" | "USD" | "EUR"}
         todayInputValue={toDateInputValue(startOfTodayUTC())}
         usage={usage}

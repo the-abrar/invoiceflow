@@ -47,11 +47,17 @@ export async function payInvoiceAction(
         select: { quantity: true, unitAmount: true },
       },
       stripeSessionId: true,
+      org: { select: { isDemo: true } },
     },
   });
 
   if (!inv) {
     return { ok: false, error: "NOT_FOUND", message: ERROR_MESSAGE.NOT_FOUND };
+  }
+
+  // Demo invoices cannot be paid online (no Stripe call).
+  if (inv.org.isDemo) {
+    return { ok: false, error: "NOT_PAYABLE", message: "Billing is disabled in the demo." };
   }
 
   // Recompute total server-side; never trust a client-supplied amount.

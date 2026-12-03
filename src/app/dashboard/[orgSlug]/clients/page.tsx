@@ -140,15 +140,14 @@ export default async function ClientsPage({ params, searchParams }: PageProps) {
             )}
           </div>
         ) : (
-          <div className="overflow-x-auto">
+          <div className="min-w-0 overflow-x-auto">
             <table className="w-full text-left text-sm text-gray-700">
               <thead>
                 <tr className="bg-gray-50 border-b border-gray-200">
-                  <th scope="col" className="px-4 py-3 text-gray-600 font-medium">
+                  <th scope="col" aria-sort={sort === "name" ? (dir === "asc" ? "ascending" : "descending") : undefined} className="px-4 py-3 text-gray-600 font-medium">
                     <Link
                       href={pageUrl(1, "name", toggleDir("name"))}
                       className="flex items-center gap-1 text-blue-600 hover:underline"
-                      aria-sort={sort === "name" ? (dir === "asc" ? "ascending" : "descending") : undefined}
                     >
                       Name
                       {sort === "name" ? (dir === "asc" ? " ↑" : " ↓") : ""}
@@ -157,11 +156,10 @@ export default async function ClientsPage({ params, searchParams }: PageProps) {
                   <th scope="col" className="px-4 py-3 text-gray-600 font-medium">Email</th>
                   <th scope="col" className="px-4 py-3 text-gray-600 font-medium">Phone</th>
                   <th scope="col" className="px-4 py-3 text-gray-600 font-medium">Invoices</th>
-                  <th scope="col" className="px-4 py-3 text-gray-600 font-medium">
+                  <th scope="col" aria-sort={sort === "created" ? (dir === "asc" ? "ascending" : "descending") : undefined} className="px-4 py-3 text-gray-600 font-medium">
                     <Link
                       href={pageUrl(1, "created", toggleDir("created"))}
                       className="flex items-center gap-1 text-blue-600 hover:underline"
-                      aria-sort={sort === "created" ? (dir === "asc" ? "ascending" : "descending") : undefined}
                     >
                       Created
                       {sort === "created" ? (dir === "asc" ? " ↑" : " ↓") : ""}

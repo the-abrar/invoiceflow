@@ -4,6 +4,16 @@ import Forbidden from "@/components/Forbidden";
 import WorkspaceSwitcher from "@/components/WorkspaceSwitcher";
 import { logoutAction } from "@/app/(auth)/actions";
 import { MobileMenu } from "@/components/MobileMenu";
+import { resetDemoFormAction } from "@/app/demo/actions";
+import type { Metadata } from "next";
+
+export async function generateMetadata({ params }: LayoutProps): Promise<Metadata> {
+  const { orgSlug } = await params;
+  return {
+    title: `${orgSlug} - InvoiceFlow`,
+    robots: { index: false, follow: false },
+  };
+}
 
 interface LayoutProps {
   children: React.ReactNode;
@@ -81,6 +91,12 @@ function SettingsIcon() {
   );
 }
 
+function demoHoursRemaining(demoExpiresAt: Date | null): number {
+  if (!demoExpiresAt) return 0;
+  const ms = demoExpiresAt.getTime() - Date.now();
+  return Math.max(0, Math.ceil(ms / (60 * 60 * 1000)));
+}
+
 export default async function OrgLayout({ children, params }: LayoutProps) {
   const { orgSlug } = await params;
 
@@ -112,6 +128,36 @@ export default async function OrgLayout({ children, params }: LayoutProps) {
           <MobileMenu orgs={orgs} currentSlug={org.slug} />
         </div>
       </div>
+
+      {org.isDemo && (
+        <div className="bg-amber-50 border border-amber-200 px-4 py-3">
+          <div className="max-w-6xl mx-auto flex items-center justify-between gap-3 text-sm">
+            <p className="text-amber-800 flex items-center gap-2">
+              <span className="font-semibold">Demo workspace with fake data.</span>
+              Resets in {demoHoursRemaining(org.demoExpiresAt)} hours.
+            </p>
+            <div className="flex items-center gap-2">
+              {isOwner && (
+                <form action={resetDemoFormAction}>
+                  <input type="hidden" name="orgSlug" value={org.slug} />
+                  <button
+                    type="submit"
+                    className="px-3 py-1.5 text-amber-700 font-medium bg-amber-100 rounded hover:bg-amber-200 transition-colors"
+                  >
+                    Reset demo data
+                  </button>
+                </form>
+              )}
+              <a
+                href="/register"
+                className="px-3 py-1.5 text-amber-700 font-medium underline hover:text-amber-900"
+              >
+                Sign up for real
+              </a>
+            </div>
+          </div>
+        </div>
+      )}
 
       <aside className="hidden lg:fixed lg:inset-y-0 lg:left-0 lg:flex lg:flex-col lg:w-64 lg:bg-white lg:border-r lg:border-gray-200 lg:z-20">
         <div className="p-4 border-b border-gray-200">

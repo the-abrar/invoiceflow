@@ -63,7 +63,7 @@ function ctxFor(org: { id: string; name: string; slug: string }, userId: string,
     ok: true,
     userId,
     role,
-    org: { id: org.id, name: org.name, slug: org.slug, plan: "FREE", defaultCurrency: "GBP" },
+    org: { id: org.id, name: org.name, slug: org.slug, isDemo: false, demoExpiresAt: null, plan: "FREE", defaultCurrency: "GBP" },
   };
 }
 

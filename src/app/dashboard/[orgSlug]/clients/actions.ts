@@ -9,6 +9,7 @@ import { tenantDb } from "@/lib/tenant-db";
 import { clientSchema, type ClientInput } from "@/lib/validators/client";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { isDemoOrg } from "@/lib/demo-safety";
 
 export type ClientActionState = {
   fieldErrors?: Record<string, string[]>;
@@ -75,6 +76,15 @@ export async function createClientAction(
   }
 
   const orgId = guard.ctx.org.id;
+
+  // Demo data limit: max 100 clients per demo workspace.
+  if (isDemoOrg(guard.ctx.org)) {
+    const clientCount = (await tenantDb(orgId).client.count()) as unknown as number;
+    if (clientCount >= 100) {
+      return { ok: false, message: "Demo data limit reached: this demo workspace allows up to 100 clients." };
+    }
+  }
+
   const parsed = clientSchema.safeParse(rawClientInput(formData));
   if (!parsed.success) {
     return { fieldErrors: fieldErrorsFromZod(parsed.error.issues) };

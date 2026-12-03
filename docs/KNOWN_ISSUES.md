@@ -42,9 +42,8 @@ green regardless.
 
 - **test:layout** requires Playwright browsers and a dev server; not run in CI.
   - Symptom: `npm run test:layout` starts `npm run dev` and checks each dashboard page at 375/768/950/1280/1564/1920 px for horizontal overflow.
-  - The Day 13 Overview page passes at all viewports (chart never overflows its card).
-  - Pre-existing: the `invoices` and `clients` tables overflow horizontally at 375px (a `TABLE.w-full` too wide for mobile). Not introduced by Day 13; out of scope for Day 13 (no Day 14+ UI polish).
-  - Severity: low. Dev-only script.
+  - FIXED at Day 14: the `invoices` and `clients` tables now wrap in `min-w-0 overflow-x-auto`, and the public invoice table is likewise wrapped. All dashboard pages + the public invoice page pass at all 6 viewports; an axe accessibility check (no serious/critical violations) is included.
+  - Severity: resolved.
 
 - **Public invoice page: no rate limiting.**
   - Symptom: `/invoice/[publicId]` and `/api/invoice/[publicId]/status` can be polled indefinitely by anyone with the link.
@@ -70,10 +69,11 @@ green regardless.
   - Symptom: polls `/api/invoice/[publicId]/status` every 5s until the user navigates away.
   - Severity: low. Negligible traffic; component unmounts on navigation.
 
-- **handleInvoicePaymentCompleted: no amount/currency cross-check.**
-  - Symptom: a `checkout.session.completed` (mode: payment) marks the invoice PAID without verifying that Stripe's `amount_total`/`currency` match the invoice total/currency.
-  - Suspected cause: the handler trusts the session metadata/org and delegates to `markInvoicePaid`; it does not compare `session.amount_total` with `calcTotals(items, vatBps).total` or `session.currency` with `invoice.currency`.
-  - Severity: medium. Cross-org and idempotency guards are in place; amount mismatch is theoretical in test mode but should be reconciled. Tracked to be fixed after Day 15.
+- **handleInvoicePaymentCompleted: no amount/currency cross-check.** FIXED at Day 14.
+  - Symptom: a `checkout.session.completed` (mode: payment) marked the invoice PAID without verifying that Stripe's `amount_total`/`currency` match the invoice total/currency.
+  - Root cause: the handler trusted the session metadata/org and delegated to `markInvoicePaid`; it did not compare `session.amount_total` with `calcTotals(items, vatBps).total` or `session.currency` with `invoice.currency`.
+  - Fix: `handleInvoicePaymentCompleted` now loads the invoice + items through `tenantDb(orgId, tx)` (cross-org id => `invoice_not_found`), ignores DRAFT invoices (`invoice_not_sent`), ignores already-PAID invoices (`already_paid`, no second PAID event), and verifies `session.currency` (lowercased) equals the invoice currency and `session.amount_total` equals `calcTotals(items, vatBps).total` before calling `markInvoicePaid`. A mismatch is ignored with reason `amount_mismatch`, the invoice stays SENT, returns 200, and logs only the event id and invoice id.
+  - Severity: resolved. Integration cases added (amount mismatch, currency mismatch, rounding-sensitive exact match, cross-org, draft, already paid, 5 parallel identical events).
 
 ## Day 13
 
@@ -81,3 +81,19 @@ green regardless.
   - Symptom: `loadDashboardRows` fetches all `SENT` invoices plus `PAID` invoices in the 12-month window, capped at `DASHBOARD_MAX_ROWS = 5000` per query; beyond that `truncated: true` and an amber "Showing partial data" note renders.
   - Suspected cause: per-invoice VAT rounding (`calcTotals`) cannot be pushed into SQL `groupBy`, so aggregation is done in TS over bounded rows.
   - Severity: low. Documented in README ("Dashboard & metrics"). At larger scale this moves to SQL aggregation or a materialized summary table.
+
+## Day 14
+
+- **Demo mode (new).** One-click "Try the demo" creates a temporary, isolated demo workspace (demo User + Organization, `isDemo: true`, `demoExpiresAt = now + TTL`) seeded with fake data via `buildDemoData`, then signs the visitor in through Auth.js Credentials and redirects to the org dashboard.
+  - `src/lib/demo-data.ts` — `buildDemoData` (deterministic with seed/now) and `selectExpiredDemos` (pure, unit-tested).
+  - `src/app/demo/actions.ts` — `startDemoAction` (rate limited 3/IP/hr + 60/hr global, active cap `DEMO_MAX_ACTIVE`, one transaction, signs in, redirects), `resetDemoAction` (OWNER, demo orgs only), `purgeExpiredDemos`.
+  - `src/lib/demo-safety.ts` — `isDemoOrg`/`assertNotDemo`, enforced server-side.
+  - Safety rules: no real Resend email from demo orgs (demo-mode message instead), Stripe checkout/portal blocked (`Billing is disabled in the demo`), public pay blocked for demo invoices + "Demo invoice" notice, demo size caps (100 clients / 200 invoices), visible non-dismissible demo banner ("Resets in {X} hours"), reset button + "Sign up for real" link.
+  - Expiry/purge without cron: `purgeExpiredDemos` runs opportunistically at the start of each demo start (max 50 orgs) and via `npm run dev:purge-demos` (dry-run by default, `--yes` to delete). Never deletes non-demo data (asserts `isDemo` in WHERE clauses; unit-tested selection logic).
+  - Env: `DEMO_ENABLED` (default "false"), `DEMO_MAX_ACTIVE` (default 30), `DEMO_TTL_HOURS` (default 24). Added to `.env.example` and `src/lib/env.ts`.
+  - Schema migration `prisma/migrations/20261203000000_demo_workspaces` adds `isDemo` to User and Organization and `demoExpiresAt` to Organization, with indexes on `(isDemo)` and `(isDemo, demoExpiresAt)`. Applied to main Neon and the Neon test branch.
+- **Demo data limits** — server-enforced max 100 clients and 200 invoices per demo org (friendly error; non-demo orgs unaffected).
+- **Landing page (new)** — recruiter-friendly: hero with "Try the demo" (when enabled) / Log in / Register, 3-step "How it works", real-feature grid, text-only "Built with" strip, "Test mode, fake data" honesty note, footer with GitHub link and system status. Logged-in visitors see "Go to dashboard".
+- **UI polish (new)** — loading skeletons (`src/components/Skeleton`, respects `prefers-reduced-motion`) for all dashboard segments; EmptyState/ErrorState; `global-error.tsx`, `error.tsx`, `not-found.tsx` at root, `[orgSlug]` and `invoice/[publicId]`; Toast component; accessibility pass (skip-to-content, one h1 per page, landmarks, focus rings, `aria-current`, labelled icon buttons, WCAG AA contrast, table `scope`); page titles `{Page} - {Org} - InvoiceFlow`; robots noindex for dashboard/invoice pages; favicon.
+- **Layout test** — `tests/layout.spec.ts` now covers overview, invoices, invoices/new, invoices/[id], clients, clients/new, team, billing, settings and the public invoice page at 375/768/950/1280/1564/1920 px with seeded data: no horizontal overflow, correct content left edge, no element wider than the viewport, plus an axe check (no serious/critical violations).
+

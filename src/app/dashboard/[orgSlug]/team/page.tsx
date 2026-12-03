@@ -135,7 +135,7 @@ export default async function TeamPage({ params }: PageProps) {
               {pendingInvites.length === 0 ? (
                 <EmptyState title="No pending invitations" description="Invite a teammate to get started." />
               ) : (
-                <div className="overflow-x-auto">
+                <div className="min-w-0 overflow-x-auto">
                   <table className="w-full text-sm border-collapse">
                     <thead>
                       <tr className="border-b border-gray-200 text-left">

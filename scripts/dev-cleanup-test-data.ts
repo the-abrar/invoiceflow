@@ -20,6 +20,7 @@
 
 import { db } from "@/lib/db";
 import { isTestEmail } from "@/lib/test-email";
+import { selectExpiredDemos } from "@/lib/demo-data";
 
 const LOCAL_HOSTS = ["localhost", "127.0.0.1", "0.0.0.0"];
 const ALLOWED_HOST_SUFFIXES = [".neon.tech"];
@@ -208,6 +209,43 @@ async function main(): Promise<void> {
       `removed test memberships from ${partialOrgs.length} organization(s) (${partialMembershipCount} memberships), ` +
       `deleted ${deletedUserCount} test user(s)`,
   );
+
+  // Optional: also purge expired demo workspaces (only with --include-demo).
+  if (process.argv.includes("--include-demo")) {
+    const demoNow = new Date();
+    const demoOrgs = await db.organization.findMany({
+      where: { isDemo: true },
+      select: { id: true, isDemo: true, demoExpiresAt: true },
+    });
+    const demoUsers = await db.user.findMany({
+      where: { isDemo: true },
+      select: { id: true, isDemo: true },
+    });
+    const demoMemberships = await db.membership.findMany({
+      where: { userId: { in: demoUsers.map((u) => u.id) } },
+      select: { userId: true, orgId: true },
+    });
+    const { orgIds: demoOrgIds, userIds: demoUserIds } = selectExpiredDemos(
+      demoOrgs as { id: string; isDemo: boolean; demoExpiresAt: Date | null }[],
+      demoUsers as { id: string; isDemo: boolean }[],
+      demoMemberships as { userId: string; orgId: string }[],
+      demoNow,
+    );
+    if (demoOrgIds.length > 0 || demoUserIds.length > 0) {
+      if (yes) {
+        await db.stripeEvent.deleteMany({ where: { orgId: { in: demoOrgIds } } });
+        await db.organization.deleteMany({
+          where: { id: { in: demoOrgIds }, isDemo: true },
+        });
+        await db.user.deleteMany({ where: { id: { in: demoUserIds }, isDemo: true } });
+      }
+      console.log(
+        `dev-cleanup-test-data (demo): ${demoOrgIds.length} expired demo org(s), ${demoUserIds.length} demo-only user(s)${yes ? "" : " (dry-run)"}`,
+      );
+    } else {
+      console.log("dev-cleanup-test-data (demo): no expired demo workspaces");
+    }
+  }
 }
 
 if (import.meta.main) {

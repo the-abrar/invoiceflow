@@ -224,36 +224,33 @@ export default async function InvoicesPage({ params, searchParams }: PageProps) 
         />
       ) : (
         <>
-          <div className="overflow-x-auto">
+          <div className="min-w-0 overflow-x-auto">
             <table className="w-full text-left text-sm text-gray-700 min-w-full">
               <thead>
                 <tr className="bg-gray-50 border-b border-gray-200">
-                  <th scope="col" className="px-4 py-3 text-gray-600 font-medium">
+                  <th scope="col" aria-sort={sort === "number" ? (dir === "asc" ? "ascending" : "descending") : undefined} className="px-4 py-3 text-gray-600 font-medium">
                     <Link
                       href={pageUrl(1, "number", toggleDir("number"))}
                       className="flex items-center gap-1 text-blue-600 hover:underline"
-                      aria-sort={sort === "number" ? (dir === "asc" ? "ascending" : "descending") : undefined}
                     >
                       Number
                       {sort === "number" ? (dir === "asc" ? " ↑" : " ↓") : ""}
                     </Link>
                   </th>
                   <th scope="col" className="px-4 py-3 text-gray-600 font-medium">Client</th>
-                  <th scope="col" className="px-4 py-3 text-gray-600 font-medium">
+                  <th scope="col" aria-sort={sort === "issue" ? (dir === "asc" ? "ascending" : "descending") : undefined} className="px-4 py-3 text-gray-600 font-medium">
                     <Link
                       href={pageUrl(1, "issue", toggleDir("issue"))}
                       className="flex items-center gap-1 text-blue-600 hover:underline"
-                      aria-sort={sort === "issue" ? (dir === "asc" ? "ascending" : "descending") : undefined}
                     >
                       Issue date
                       {sort === "issue" ? (dir === "asc" ? " ↑" : " ↓") : ""}
                     </Link>
                   </th>
-                  <th scope="col" className="px-4 py-3 text-gray-600 font-medium">
+                  <th scope="col" aria-sort={sort === "due" ? (dir === "asc" ? "ascending" : "descending") : undefined} className="px-4 py-3 text-gray-600 font-medium">
                     <Link
                       href={pageUrl(1, "due", toggleDir("due"))}
                       className="flex items-center gap-1 text-blue-600 hover:underline"
-                      aria-sort={sort === "due" ? (dir === "asc" ? "ascending" : "descending") : undefined}
                     >
                       Due date
                       {sort === "due" ? (dir === "asc" ? " ↑" : " ↓") : ""}
