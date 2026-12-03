@@ -1,10 +1,175 @@
-export default function InvoicePublicPage() {
+// src/app/invoice/[publicId]/page.tsx
+// Public (no-login) invoice page. Displays invoice details, line items, total,
+// and a Pay now button (via Stripe Checkout mode: payment) when the invoice is
+// payable. Falls back to a "paid" state once the webhook marks it PAID.
+// No auth guard: the publicId capability token IS the authorization.
+
+import { db } from "@/lib/db";
+import { calcTotals } from "@/lib/money";
+import { notFound } from "next/navigation";
+import { isValidPublicId, toPublicInvoiceView } from "@/lib/public-invoice";
+import { PaymentStatusPoller } from "@/components/PaymentStatusPoller";
+
+interface InvoicePublicPageProps {
+  params: Promise<{ publicId: string }>;
+}
+
+export default async function InvoicePublicPage({
+  params,
+}: InvoicePublicPageProps) {
+  const { publicId } = await params;
+
+  if (!isValidPublicId(publicId)) {
+    notFound();
+  }
+
+  // Raw db (not tenantDb): public page is unauthenticated, no org guard.
+  // publicId is unique across all orgs so scoping by it is sufficient.
+  const invoice = await db.invoice.findUnique({
+    where: { publicId },
+    select: {
+      id: true,
+      orgId: true,
+      number: true,
+      status: true,
+      currency: true,
+      vatBps: true,
+      issueDate: true,
+      dueDate: true,
+      paidAt: true,
+      paymentNote: true,
+      items: {
+        select: {
+          description: true,
+          quantity: true,
+          unitAmount: true,
+          position: true,
+        },
+        orderBy: { position: "asc" },
+      },
+      client: {
+        select: { name: true },
+      },
+      org: {
+        select: { name: true },
+      },
+    },
+  });
+
+  if (!invoice) {
+    notFound();
+  }
+
+  const totals = calcTotals(
+    invoice.items.map((i) => ({ quantity: i.quantity, unitAmount: i.unitAmount })),
+    invoice.vatBps,
+  );
+
+  const view = toPublicInvoiceView({
+    publicId,
+    invoice: {
+      number: invoice.number,
+      status: invoice.status,
+      currency: invoice.currency,
+      vatBps: invoice.vatBps,
+      issueDate: invoice.issueDate,
+      dueDate: invoice.dueDate,
+      paidAt: invoice.paidAt,
+      paymentNote: invoice.paymentNote,
+      total: totals.total,
+      vat: totals.vat,
+      subtotal: totals.subtotal,
+      items: invoice.items.map((i) => ({
+        description: i.description,
+        quantity: i.quantity,
+        unitAmount: i.unitAmount,
+        position: i.position,
+      })),
+      client: { name: invoice.client.name },
+      org: { name: invoice.org.name },
+    },
+  });
+
   return (
-    <div className="p-6">
-      <h1 className="text-2xl font-bold mb-4">Invoice</h1>
-      <p className="text-muted-foreground">
-        Placeholder &mdash; public invoice view comes on Day 3.
-      </p>
+    <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
+      <div className="flex justify-between items-start mb-6">
+        <div>
+          <h1 className="text-2xl font-bold text-gray-900">Invoice {view.invoiceNumber}</h1>
+          <p className="text-gray-600">{view.sellerName}</p>
+        </div>
+        <div className="text-right">
+          <span className={`px-2 py-1 rounded text-xs font-medium ${
+            view.status === "PAID"
+              ? "bg-green-100 text-green-700"
+              : view.status === "SENT"
+                ? "bg-blue-100 text-blue-700"
+                : "bg-gray-100 text-gray-700"
+          }`}>
+            {view.status}
+          </span>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-2 gap-6 mb-6">
+        <div className="bg-gray-50 p-4 rounded-lg">
+          <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-1">Bill to</p>
+          <p className="text-gray-900">{view.clientName}</p>
+        </div>
+        <div className="bg-gray-50 p-4 rounded-lg text-right">
+          <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-1">Total</p>
+          <p className="text-lg font-bold text-gray-900">{view.total}</p>
+        </div>
+      </div>
+
+      <div className="mb-6">
+        <table className="w-full border-collapse text-left">
+          <thead>
+            <tr className="border-b border-gray-200">
+              <th className="pb-3 text-xs font-semibold text-gray-500 uppercase">Description</th>
+              <th className="pb-3 text-xs font-semibold text-gray-500 uppercase text-right">Qty</th>
+              <th className="pb-3 text-xs font-semibold text-gray-500 uppercase text-right">Unit</th>
+              <th className="pb-3 text-xs font-semibold text-gray-500 uppercase text-right">Amount</th>
+            </tr>
+          </thead>
+          <tbody>
+            {view.lines.map((line) => (
+              <tr key={line.description} className="border-b border-gray-100">
+                <td className="py-3 text-gray-900">{line.description}</td>
+                <td className="py-3 text-gray-600 text-right">{line.quantity}</td>
+                <td className="py-3 text-gray-600 text-right">{line.unitAmount}</td>
+                <td className="py-3 text-gray-600 text-right">{line.lineTotal}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      {view.status === "PAID" && (
+        <div className="p-4 bg-green-50 border border-green-200 rounded-md text-green-800 text-sm">
+          Invoice paid {view.paidAt ? `on ${new Date(view.paidAt).toLocaleDateString()}` : ""}
+          {view.paymentNote ? ` &mdash; ${view.paymentNote}` : ""}.
+        </div>
+      )}
+
+      {view.status !== "PAID" && (
+        <div className="mt-6">
+          <PaymentStatusPoller
+            publicId={publicId}
+            status={view.status}
+            onPaid={() => {}}
+          />
+        </div>
+      )}
+
+      <div className="mt-6 pt-6 border-t border-gray-200 text-xs text-gray-500">
+        Download PDF:
+        <a
+          href={`/invoice/${publicId}/pdf`}
+          className="text-blue-600 hover:underline font-medium"
+        >
+          Invoice PDF
+        </a>
+      </div>
     </div>
   );
 }
