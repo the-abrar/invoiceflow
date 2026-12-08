@@ -4,12 +4,27 @@ const nextConfig: NextConfig = {
   devIndicators: {
     position: "bottom-right",
   },
-  // @react-pdf/renderer imports native modules (pdfkit, font loading) that
-  // Next.js server components should externalise rather than bundle.
-  serverExternalPackages: ["@react-pdf/renderer"],
+  // @react-pdf/renderer and Prisma's adapter-pg import optional native
+  // modules (pdfkit/font loading, pg-native) that Next.js server components
+  // should externalise rather than bundle. pg-native is optional in pg and is
+  // not installed; externalise it so the server/edge builds never try to
+  // resolve it (Vercel has no native build tools).
+  serverExternalPackages: ["@react-pdf/renderer", "pg", "pg-native", "@prisma/adapter-pg"],
   // Ensure bundled font files are traced into the serverless bundle so the
   // PDF route can read them via Font.register on Vercel.
   outputFileTracingIncludes: { "*": ["src/assets/fonts/**/*"] },
+  webpack: (config, { isServer }) => {
+    if (isServer) {
+      config.resolve.alias = {
+        ...(config.resolve.alias ?? {}),
+        // pg-native is an optional native dependency of `pg` and is not
+        // installed (no native build tools on Vercel). Alias to false so the
+        // server build never attempts to resolve it.
+        "pg-native": false,
+      };
+    }
+    return config;
+  },
   headers: async () => [
     {
       source: "/invoice/:path*",
