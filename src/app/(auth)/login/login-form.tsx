@@ -3,7 +3,7 @@
 import { useActionState } from "react";
 import { loginAction } from "@/app/(auth)/actions";
 import { FormField } from "@/components/FormField";
-import { SubmitButton } from "@/components/SubmitButton";
+import { Button } from "@/components/ui/Button";
 import Link from "next/link";
 
 interface LoginFormProps {
@@ -20,19 +20,19 @@ export function LoginForm({ sessionExpired, callbackUrl }: LoginFormProps) {
   const resolvedCallbackUrl = callbackUrl || "/dashboard";
 
   return (
-    <div className="min-h-screen flex items-center justify-center p-4 bg-gray-50">
-      <div className="max-w-md w-full bg-white p-8 rounded-lg shadow-md">
-        <h1 className="text-2xl font-bold text-center text-gray-800 mb-8">Sign in</h1>
+    <div className="min-h-screen flex items-center justify-center p-4">
+      <div className="max-w-md w-full rounded-2xl bg-white/85 backdrop-blur-2xl border border-white/80 shadow-2xl p-8">
+        <h1 className="font-display text-2xl font-bold tracking-tight text-center text-[#0F0F0F] mb-8">Sign in</h1>
 
         {sessionExpired && (
-          <div className="mb-4 p-3 bg-amber-50 border border-amber-200 text-amber-800 text-sm rounded">
+          <div className="mb-4 p-3 rounded-xl bg-[#D97706]/10 border border-[#D97706]/30 text-[#9A3412] text-sm">
             Your session expired (your account was removed). Please sign in again or
             create a new account.
           </div>
         )}
 
         {state.message && (
-          <div className="mb-4 p-3 bg-red-50 border border-red-200 text-red-700 text-sm rounded">
+          <div className="mb-4 p-3 rounded-xl bg-[#F87171]/10 border border-[#F87171]/30 text-[#9A3412] text-sm">
             {state.message}
           </div>
         )}
@@ -60,14 +60,16 @@ export function LoginForm({ sessionExpired, callbackUrl }: LoginFormProps) {
             required
           />
 
-          <SubmitButton loading={isPending}>Sign in</SubmitButton>
+          <Button variant="primary" loading={isPending} type="submit">
+            Sign in
+          </Button>
         </form>
 
-        <p className="mt-6 text-center text-sm text-gray-600">
+        <p className="mt-6 text-center text-sm text-[#52525B]">
           No account yet?{" "}
           <Link
             href={`/register?callbackUrl=${encodeURIComponent(resolvedCallbackUrl)}`}
-            className="text-blue-600 hover:text-blue-500 font-medium"
+            className="text-[#8BA66B] hover:text-[#7A965A] font-medium"
           >
             Create an account
           </Link>
