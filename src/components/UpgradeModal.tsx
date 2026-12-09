@@ -6,6 +6,7 @@
 
 import { useCallback, useEffect, useRef } from "react";
 import { PRO_PRICE_LABEL } from "@/lib/plan-constants";
+import { Button } from "@/components/ui/Button";
 
 interface UpgradeModalProps {
   open: boolean;
@@ -55,50 +56,42 @@ export function UpgradeModal({ open, onClose, orgSlug, used, limit, role }: Upgr
         if (event.target === event.currentTarget) handleClose();
       }}
     >
-      <div className="bg-white p-6 rounded-lg shadow-xl border border-gray-200 w-full max-w-md mx-4">
-        <h3 className="text-lg font-bold text-gray-800 mb-2">Free monthly limit reached</h3>
-        <p className="text-gray-600 mb-4">
-          You&apos;ve used {used} of {limit} invoices this month. The limit resets on the first day of the next month.
-        </p>
+    <div className="bg-white border border-[#E5E7EB] shadow-[0_1px_2px_rgba(0,0,0,0.03)] rounded-3xl p-6 w-full max-w-md mx-4">
+      <h3 className="font-display text-lg font-bold text-[#111111] mb-2">Free monthly limit reached</h3>
+      <p className="text-[#6B7280] mb-4">
+        You&apos;ve used {used} of {limit} invoices this month. The limit resets on the first day of the next month.
+      </p>
 
-        {isOwner ? (
-          <>
-            <p className="text-sm text-gray-500 mb-4">
-              Upgrade to Pro for unlimited invoices per month ({PRO_PRICE_LABEL}).
-            </p>
-            <div className="flex justify-end gap-3">
-              <button
-                type="button"
-                onClick={handleClose}
-                className="px-4 py-2 text-gray-600 hover:bg-gray-100 rounded-md transition-colors"
-              >
-                Maybe later
-              </button>
-              <a
-                href={`/dashboard/${orgSlug}/billing`}
-                className="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 transition-colors"
-              >
-                Upgrade to Pro
-              </a>
-            </div>
-          </>
-        ) : (
-          <>
-            <p className="text-sm text-gray-600 mb-4">
-              Your organization reached the Free limit. Ask an owner to upgrade.
-            </p>
-            <div className="flex justify-end">
-              <button
-                type="button"
-                onClick={handleClose}
-                className="px-4 py-2 text-gray-600 hover:bg-gray-100 rounded-md transition-colors"
-              >
-                OK
-              </button>
-            </div>
-          </>
-        )}
-      </div>
+      {isOwner ? (
+        <>
+          <p className="text-sm text-[#6B7280] mb-4">
+            Upgrade to Pro for unlimited invoices per month ({PRO_PRICE_LABEL}).
+          </p>
+          <div className="flex justify-end gap-3">
+            <Button variant="glass" onClick={handleClose}>
+              Maybe later
+            </Button>
+            <a
+              href={`/dashboard/${orgSlug}/billing`}
+              className="inline-flex items-center justify-center gap-2 min-h-[40px] px-5 py-2.5 rounded-xl text-sm font-medium whitespace-nowrap bg-[#111111] text-white hover:bg-[#262626] active:scale-[0.99] shadow-sm transition-all cursor-pointer"
+            >
+              Upgrade to Pro
+            </a>
+          </div>
+        </>
+      ) : (
+        <>
+          <p className="text-sm text-[#6B7280] mb-4">
+            Your organization reached the Free limit. Ask an owner to upgrade.
+          </p>
+          <div className="flex justify-end">
+            <Button variant="glass" onClick={handleClose}>
+              OK
+            </Button>
+          </div>
+        </>
+      )}
+    </div>
     </dialog>
   );
 }

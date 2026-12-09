@@ -8,10 +8,10 @@ interface EmptyStateProps {
 
 export function EmptyState({ title, description, action }: EmptyStateProps) {
   return (
-    <div className="bg-white p-8 rounded-lg border border-gray-100 text-center">
+    <div className="rounded-xl border border-[#E5E7EB] bg-white shadow-[0_1px_2px_rgba(0,0,0,0.03)] p-8 text-center">
       <div className="flex items-center justify-center gap-2 mb-3">
         <svg
-          className="w-8 h-8 text-gray-300"
+          className="w-8 h-8 text-[#9CA3AF]/40"
           fill="none"
           stroke="currentColor"
           viewBox="0 0 24 24"
@@ -25,8 +25,8 @@ export function EmptyState({ title, description, action }: EmptyStateProps) {
           />
         </svg>
       </div>
-      <h3 className="text-lg font-semibold text-gray-800 mb-2">{title}</h3>
-      <p className="text-gray-500 text-sm mb-6">{description}</p>
+      <h3 className="font-display text-lg font-semibold text-[#111111] mb-2">{title}</h3>
+      <p className="text-[#6B7280] text-sm mb-6">{description}</p>
       {action && <div className="inline-block">{action}</div>}
     </div>
   );

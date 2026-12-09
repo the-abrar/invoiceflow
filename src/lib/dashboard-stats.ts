@@ -38,6 +38,14 @@ export interface MonthlyBucket {
   amount: number; // minor units, selected currency
 }
 
+export interface MonthlyAggregate {
+  key: string; // "YYYY-MM"
+  label: string; // e.g. "Dec 26"
+  paid: number; // minor units, selected currency (PAID, bucketed by paidAt)
+  pending: number; // minor units, selected currency (SENT, not overdue, bucketed by dueDate)
+  overdue: number; // minor units, selected currency (SENT, overdue, bucketed by dueDate)
+}
+
 // Invoice total in minor units, computed the same way as the invoice page,
 // PDF and webhook (calcTotals per invoice) so the dashboard always equals
 // what users see on invoices.
@@ -156,6 +164,42 @@ export function monthlyRevenue(
       }
     }
     result.push({ key, label: monthLabel(key), amount });
+  }
+  return result;
+}
+
+// Monthly aggregates for Paid, Pending and Overdue, scoped to a single
+// currency so currencies are never mixed. Paid is bucketed by paidAt; Pending
+// (SENT, not overdue) and Overdue (SENT, overdue) are bucketed by dueDate,
+// giving a cash-flow style trend across the last `months` calendar months.
+export function monthlyAggregates(
+  rows: InvoiceRow[],
+  { currency, now, months = 12 }: { currency: Currency; now: Date; months?: number },
+): MonthlyAggregate[] {
+  const today = startOfTodayUTC(now);
+  const result: MonthlyAggregate[] = [];
+  const end = startOfMonthUTC(now);
+  for (let i = months - 1; i >= 0; i--) {
+    const monthStart = addMonthsUTC(end, -i);
+    const monthEnd = addMonthsUTC(monthStart, 1);
+    const key = monthKeyUTC(monthStart);
+    let paid = 0;
+    let pending = 0;
+    let overdue = 0;
+    for (const row of rows) {
+      if (row.currency !== currency) continue;
+      const total = invoiceTotalMinor(row);
+      if (row.status === "PAID" && row.paidAt && row.paidAt >= monthStart && row.paidAt < monthEnd) {
+        paid += total;
+      } else if (row.status === "SENT" && row.dueDate && row.dueDate >= monthStart && row.dueDate < monthEnd) {
+        if (row.dueDate < today) {
+          overdue += total;
+        } else {
+          pending += total;
+        }
+      }
+    }
+    result.push({ key, label: monthLabel(key), paid, pending, overdue });
   }
   return result;
 }

@@ -7,6 +7,7 @@
 
 import { payInvoiceAction } from "@/app/invoice/[publicId]/actions";
 import { useSearchParams } from "next/navigation";
+import { Button } from "@/components/ui/Button";
 import { useState } from "react";
 
 export function PayNowButton({ publicId }: { publicId: string }) {
@@ -16,7 +17,7 @@ export function PayNowButton({ publicId }: { publicId: string }) {
 
   if (payment === "success") {
     return (
-      <div className="p-4 bg-green-50 border border-green-200 rounded-md text-green-800 text-sm">
+      <div className="p-4 rounded-xl bg-[#DCFCE7] border border-[#86EFAC] text-[#166534] text-sm">
         Payment confirmed &mdash; thank you!
       </div>
     );
@@ -24,7 +25,7 @@ export function PayNowButton({ publicId }: { publicId: string }) {
 
   if (payment === "canceled") {
     return (
-      <div className="p-4 bg-amber-50 border border-amber-200 rounded-md text-amber-800 text-sm">
+      <div className="p-4 rounded-xl bg-[#D97706]/10 border border-[#D97706]/30 text-[#9A3412] text-sm">
         Payment was canceled. You can try again below.
       </div>
     );
@@ -43,12 +44,8 @@ export function PayNowButton({ publicId }: { publicId: string }) {
   };
 
   return (
-    <button
-      onClick={handlePay}
-      disabled={loading}
-      className="w-full px-4 py-2 bg-blue-600 text-white rounded-md font-medium hover:bg-blue-700 disabled:bg-gray-300 disabled:cursor-not-allowed transition-colors"
-    >
-      {loading ? "Starting payment&hellip;" : "Pay now"}
-    </button>
+    <Button variant="primary" onClick={handlePay} disabled={loading} className="w-full">
+      {loading ? "Starting payment…" : "Pay now"}
+    </Button>
   );
 }

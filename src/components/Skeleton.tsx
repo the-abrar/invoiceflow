@@ -13,7 +13,7 @@ interface SkeletonProps {
 export function Skeleton({ className = "", width, height }: SkeletonProps) {
   return (
     <div
-      className={`bg-gray-200 rounded motion-safe:animate-pulse ${className}`}
+      className={`rounded-xl bg-black/[0.06] motion-safe:animate-pulse ${className}`}
       style={{ width: width ?? undefined, height: height ?? undefined }}
     />
   );

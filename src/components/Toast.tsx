@@ -17,12 +17,12 @@ export function Toast({ open, message, onDismiss }: ToastProps) {
       role="status"
       aria-live="polite"
       aria-atomic="true"
-      className="fixed top-4 right-4 z-50 flex items-center gap-3 rounded-lg border border-gray-200 bg-white px-4 py-3 shadow-lg text-sm text-gray-800"
+      className="fixed top-4 right-4 z-50 flex items-center gap-3 rounded-xl border border-[#E5E7EB] bg-white shadow-[0_1px_2px_rgba(0,0,0,0.03)] px-4 py-3 text-sm text-[#111111]"
     >
       <p>{message}</p>
       <button
         onClick={onDismiss}
-        className="ml-2 px-2 py-1 text-gray-400 hover:text-gray-600 rounded hover:bg-gray-100 transition-colors"
+        className="ml-2 px-2 py-1 text-[#6B7280]/60 hover:text-[#111111] rounded-xl hover:bg-[#F3F4F6] transition-colors"
         aria-label="Dismiss"
       >
         <span className="sr-only">Dismiss</span>

@@ -63,7 +63,7 @@ export function PaymentStatusPoller({
 
   if (paid) {
     return (
-      <div className="p-4 bg-green-50 border border-green-200 rounded-md text-green-800 text-sm">
+      <div className="p-4 rounded-xl bg-[#DCFCE7] border border-[#86EFAC] text-[#166534] text-sm">
         Payment confirmed &mdash; thank you!
       </div>
     );
