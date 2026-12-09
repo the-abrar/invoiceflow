@@ -42,8 +42,8 @@ describe("buildDemoDataRecords (determinism)", () => {
 describe("buildDemoDataRecords (validity)", () => {
   const rec = records();
 
-  it("creates exactly 8 clients with @example.com emails", () => {
-    expect(rec.clients).toHaveLength(8);
+  it("creates exactly 6 clients with @example.com emails", () => {
+    expect(rec.clients).toHaveLength(6);
     for (const c of rec.clients) {
       expect(c.email).toMatch(/@.+\.example\.com$/);
       expect(c.name).toBeTruthy();
