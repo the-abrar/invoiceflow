@@ -1,4 +1,4 @@
-// Migration: 20261203000000_demo_workspaces
+-- Migration: 20261203000000_demo_workspaces
 -- Adds demo workspace flags to User and Organization with supporting indexes.
 -- Demo orgs/users expire after demoExpiresAt and are purged opportunistically.
 -- Never touches non-demo rows.
