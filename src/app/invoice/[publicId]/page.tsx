@@ -100,19 +100,19 @@ export default async function InvoicePublicPage({
   });
 
   return (
-    <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
+    <div className="rounded-xl border border-[#E5E7EB] bg-white shadow-[0_1px_2px_rgba(0,0,0,0.03)] p-6">
       <div className="flex justify-between items-start mb-6">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900">Invoice {view.invoiceNumber}</h1>
-          <p className="text-gray-600">{view.sellerName}</p>
+          <h1 className="font-display text-2xl font-bold tracking-tight text-[#111111]">Invoice {view.invoiceNumber}</h1>
+          <p className="text-[#6B7280]">{view.sellerName}</p>
         </div>
         <div className="text-right">
-          <span className={`px-2 py-1 rounded text-xs font-medium ${
+          <span className={`px-2.5 py-0.5 rounded-xl text-xs font-medium border ${
             view.status === "PAID"
-              ? "bg-green-100 text-green-700"
+              ? "bg-[#DCFCE7] text-[#166534] border-[#86EFAC]"
               : view.status === "SENT"
-                ? "bg-blue-100 text-blue-700"
-                : "bg-gray-100 text-gray-700"
+                ? "bg-[#F3F4F6] text-[#6B7280] border-[#E5E7EB]"
+                : "bg-[#F3F4F6] text-[#6B7280] border-[#E5E7EB]"
           }`}>
             {view.status}
           </span>
@@ -120,13 +120,13 @@ export default async function InvoicePublicPage({
       </div>
 
       <div className="grid grid-cols-2 gap-6 mb-6">
-        <div className="bg-gray-50 p-4 rounded-lg">
-          <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-1">Bill to</p>
-          <p className="text-gray-900">{view.clientName}</p>
+        <div className="rounded-xl border border-[#E5E7EB] bg-white p-4">
+          <p className="text-xs font-semibold text-[#6B7280] uppercase tracking-wider mb-1">Bill to</p>
+          <p className="text-[#111111]">{view.clientName}</p>
         </div>
-        <div className="bg-gray-50 p-4 rounded-lg text-right">
-          <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-1">Total</p>
-          <p className="text-lg font-bold text-gray-900">{view.total}</p>
+        <div className="rounded-xl border border-[#E5E7EB] bg-white p-4 text-right">
+          <p className="text-xs font-semibold text-[#6B7280] uppercase tracking-wider mb-1">Total</p>
+          <p className="font-display text-lg font-bold text-[#111111]">{view.total}</p>
         </div>
       </div>
 
@@ -134,20 +134,20 @@ export default async function InvoicePublicPage({
         <div className="min-w-0 overflow-x-auto">
           <table className="w-full border-collapse text-left" aria-label="Invoice line items">
             <thead>
-              <tr className="border-b border-gray-200">
-                <th scope="col" className="pb-3 text-xs font-semibold text-gray-500 uppercase">Description</th>
-                <th scope="col" className="pb-3 text-xs font-semibold text-gray-500 uppercase text-right">Qty</th>
-                <th scope="col" className="pb-3 text-xs font-semibold text-gray-500 uppercase text-right">Unit</th>
-                <th scope="col" className="pb-3 text-xs font-semibold text-gray-500 uppercase text-right">Amount</th>
+              <tr className="bg-black/[0.025] border-b border-black/5">
+                <th scope="col" className="pb-3 text-xs font-semibold text-[#52525B] uppercase">Description</th>
+                <th scope="col" className="pb-3 text-xs font-semibold text-[#52525B] uppercase text-right">Qty</th>
+                <th scope="col" className="pb-3 text-xs font-semibold text-[#52525B] uppercase text-right">Unit</th>
+                <th scope="col" className="pb-3 text-xs font-semibold text-[#52525B] uppercase text-right">Amount</th>
               </tr>
             </thead>
           <tbody>
             {view.lines.map((line) => (
-              <tr key={line.description} className="border-b border-gray-100">
-                <td className="py-3 text-gray-900">{line.description}</td>
-                <td className="py-3 text-gray-600 text-right">{line.quantity}</td>
-                <td className="py-3 text-gray-600 text-right">{line.unitAmount}</td>
-                <td className="py-3 text-gray-600 text-right">{line.lineTotal}</td>
+              <tr key={line.description} className="border-b border-black/5">
+                <td className="py-3 text-[#0F0F0F]">{line.description}</td>
+                <td className="py-3 text-[#52525B] text-right">{line.quantity}</td>
+                <td className="py-3 text-[#52525B] text-right">{line.unitAmount}</td>
+                <td className="py-3 text-[#52525B] text-right">{line.lineTotal}</td>
               </tr>
             ))}
           </tbody>
@@ -156,7 +156,7 @@ export default async function InvoicePublicPage({
       </div>
 
       {view.status === "PAID" && (
-        <div className="p-4 bg-green-50 border border-green-200 rounded-md text-green-800 text-sm">
+        <div className="p-4 rounded-xl bg-[#8BA66B]/10 border border-[#8BA66B]/30 text-[#3F5726] text-sm">
           Invoice paid {view.paidAt ? `on ${new Date(view.paidAt).toLocaleDateString()}` : ""}
           {view.paymentNote ? ` &mdash; ${view.paymentNote}` : ""}.
         </div>
@@ -168,11 +168,11 @@ export default async function InvoicePublicPage({
         </div>
       )}
 
-      <div className="mt-6 pt-6 border-t border-gray-200 text-xs text-gray-500">
+      <div className="mt-6 pt-6 border-t border-white/60 text-xs text-[#52525B]">
         Download PDF:
         <a
           href={`/invoice/${publicId}/pdf`}
-          className="text-blue-600 hover:underline font-medium"
+          className="text-[#8BA66B] hover:text-[#7A965A] font-medium"
         >
           Invoice PDF
         </a>

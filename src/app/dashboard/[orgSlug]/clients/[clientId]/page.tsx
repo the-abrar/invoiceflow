@@ -21,14 +21,14 @@ export async function generateMetadata({ params }: PageProps): Promise<import("n
 function statusBadge(status: string) {
   const variant =
     status === "OVERDUE"
-      ? "text-red-600 bg-red-50"
+      ? "bg-[#D97706]/20 text-[#9A3412] border-[#D97706]/30"
       : status === "SENT"
-        ? "text-blue-600 bg-blue-50"
-        : status === "PAID"
-          ? "text-green-600 bg-green-50"
-          : "text-gray-600 bg-gray-50";
+        ? "bg-[#F3F4F6] text-[#6B7280] border-[#E5E7EB]"
+      : status === "PAID"
+        ? "bg-[#DCFCE7] text-[#166534] border-[#86EFAC]"
+        : "bg-[#F3F4F6] text-[#6B7280] border-[#E5E7EB]";
   return (
-    <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md text-xs font-medium ${variant}`}>
+    <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-xl text-xs font-medium border ${variant}`}>
       {status}
     </span>
   );
@@ -73,46 +73,46 @@ export default async function ClientDetailPage({ params }: PageProps) {
   }[];
 
   return (
-    <div className="bg-slate-50 min-h-screen">
+    <div className="min-h-screen">
       <PageHeader title={client.name} subtitle={client.email} />
       <Link
         href={`/dashboard/${orgSlug}/clients`}
-        className="mb-4 inline-flex items-center gap-2 text-blue-600 hover:underline"
+        className="mb-4 inline-flex items-center gap-2 text-[#16A34A] hover:underline"
       >
         <span>←</span> Back to clients
       </Link>
 
-      <div className="bg-white p-6 rounded-lg border border-gray-100 shadow-sm mb-6">
+      <div className="rounded-xl border border-[#E5E7EB] bg-white shadow-[0_1px_2px_rgba(0,0,0,0.03)] p-6 mb-6">
         <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-3">
-          <dt className="text-sm text-gray-500">Name</dt>
-          <dd className="text-sm text-gray-800">{client.name}</dd>
-          <dt className="text-sm text-gray-500">Email</dt>
-          <dd className="text-sm text-gray-800">{client.email}</dd>
-          <dt className="text-sm text-gray-500">Phone</dt>
-          <dd className="text-sm text-gray-800">{client.phone ?? "—"}</dd>
-          <dt className="text-sm text-gray-500">VAT number</dt>
-          <dd className="text-sm text-gray-800">{client.vatNumber ?? "—"}</dd>
-          <dt className="text-sm text-gray-500">Address</dt>
-          <dd className="text-sm text-gray-800">{client.address ?? "—"}</dd>
-          <dt className="text-sm text-gray-500">Notes</dt>
-          <dd className="text-sm text-gray-800">{client.notes ?? "—"}</dd>
-          <dt className="text-sm text-gray-500">Created</dt>
-          <dd className="text-sm text-gray-800">{new Date(client.createdAt).toLocaleDateString()}</dd>
-          <dt className="text-sm text-gray-500">Invoices</dt>
-          <dd className="text-sm text-gray-800">{client.invoiceCount}</dd>
+          <dt className="text-sm text-[#6B7280]">Name</dt>
+          <dd className="text-sm text-[#111111]">{client.name}</dd>
+          <dt className="text-sm text-[#6B7280]">Email</dt>
+          <dd className="text-sm text-[#111111]">{client.email}</dd>
+          <dt className="text-sm text-[#6B7280]">Phone</dt>
+          <dd className="text-sm text-[#111111]">{client.phone ?? "—"}</dd>
+          <dt className="text-sm text-[#6B7280]">VAT number</dt>
+          <dd className="text-sm text-[#111111]">{client.vatNumber ?? "—"}</dd>
+          <dt className="text-sm text-[#6B7280]">Address</dt>
+          <dd className="text-sm text-[#111111]">{client.address ?? "—"}</dd>
+          <dt className="text-sm text-[#6B7280]">Notes</dt>
+          <dd className="text-sm text-[#111111]">{client.notes ?? "—"}</dd>
+          <dt className="text-sm text-[#6B7280]">Created</dt>
+          <dd className="text-sm text-[#111111]">{new Date(client.createdAt).toLocaleDateString()}</dd>
+          <dt className="text-sm text-[#6B7280]">Invoices</dt>
+          <dd className="text-sm text-[#111111]">{client.invoiceCount}</dd>
         </dl>
       </div>
 
       {recentInvoices.length > 0 && (
-        <div className="bg-white p-6 rounded-lg border border-gray-100 shadow-sm mb-6">
-          <h3 className="text-sm font-bold text-gray-800 uppercase tracking-wider mb-4">Recent invoices</h3>
-          <table className="w-full text-left text-sm text-gray-700">
+        <div className="rounded-xl border border-[#E5E7EB] bg-white shadow-[0_1px_2px_rgba(0,0,0,0.03)] p-6 mb-6">
+          <h3 className="font-display text-sm font-bold text-[#111111] uppercase tracking-wider mb-4">Recent invoices</h3>
+          <table className="w-full text-left text-sm text-[#111111] border-collapse">
             <thead>
-              <tr className="bg-gray-50 border-b border-gray-200">
-                <th scope="col" className="px-4 py-3 text-gray-600 font-medium">Number</th>
-                <th scope="col" className="px-4 py-3 text-gray-600 font-medium">Status</th>
-                <th scope="col" className="px-4 py-3 text-gray-600 font-medium">Due date</th>
-                <th scope="col" className="px-4 py-3 text-gray-600 font-medium text-right">Total</th>
+              <tr className="bg-[#F3F4F6] border-b border-[#F3F4F6]">
+                <th scope="col" className="px-4 py-3 text-xs uppercase tracking-wider text-[#6B7280] font-medium">Number</th>
+                <th scope="col" className="px-4 py-3 text-xs uppercase tracking-wider text-[#6B7280] font-medium">Status</th>
+                <th scope="col" className="px-4 py-3 text-xs uppercase tracking-wider text-[#6B7280] font-medium">Due date</th>
+                <th scope="col" className="px-4 py-3 text-xs uppercase tracking-wider text-[#6B7280] font-medium text-right">Total</th>
               </tr>
             </thead>
             <tbody>
@@ -120,15 +120,15 @@ export default async function ClientDetailPage({ params }: PageProps) {
                 const totals = calcTotals(invoice.items, invoice.vatBps);
                 const statusLabel = displayStatus({ status: invoice.status, dueDate: invoice.dueDate });
                 return (
-                  <tr key={invoice.id} className="bg-white border-b border-gray-100">
+                  <tr key={invoice.id} className="border-b border-[#F3F4F6] hover:bg-[#F9FAFB] transition-colors">
                     <td className="px-4 py-3">
-                      <Link href={`/dashboard/${orgSlug}/invoices/${invoice.id}`} className="text-blue-600 hover:underline">
+                      <Link href={`/dashboard/${orgSlug}/invoices/${invoice.id}`} className="text-[#16A34A] hover:underline">
                         {formatInvoiceNumber(invoice.number)}
                       </Link>
                     </td>
                     <td className="px-4 py-3">{statusBadge(statusLabel)}</td>
                     <td className="px-4 py-3">{new Date(invoice.dueDate).toLocaleDateString()}</td>
-                    <td className="px-4 py-3 text-right font-medium">{formatMoney(totals.total, invoice.currency as "GBP" | "USD" | "EUR")}</td>
+                    <td className="px-4 py-3 text-right font-medium tabular-nums">{formatMoney(totals.total, invoice.currency as "GBP" | "USD" | "EUR")}</td>
                   </tr>
                 );
               })}
@@ -140,9 +140,9 @@ export default async function ClientDetailPage({ params }: PageProps) {
       <ClientForm key={formKey} mode="edit" orgSlug={orgSlug} clientId={clientId} client={client} />
 
       {isOwner && (
-        <div className="mt-6 bg-white p-6 rounded-lg border border-gray-100 shadow-sm">
-          <h3 className="text-sm font-bold text-gray-800 uppercase tracking-wider mb-4">Danger zone</h3>
-          <p className="text-sm text-gray-500 mb-4">Deleting a client removes it from this organization.</p>
+        <div className="mt-6 rounded-xl border border-[#E5E7EB] bg-white shadow-[0_1px_2px_rgba(0,0,0,0.03)] p-6">
+          <h3 className="font-display text-sm font-bold text-[#111111] uppercase tracking-wider mb-4">Danger zone</h3>
+          <p className="text-sm text-[#6B7280] mb-4">Deleting a client removes it from this organization.</p>
           <ClientDeleteTrigger orgSlug={orgSlug} clientId={client.id} clientName={client.name} />
         </div>
       )}

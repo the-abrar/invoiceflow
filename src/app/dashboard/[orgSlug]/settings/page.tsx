@@ -30,28 +30,28 @@ export default async function SettingsPage({ params }: PageProps) {
   });
 
   return (
-    <div className="bg-slate-50 min-h-screen">
+    <div className="min-h-screen">
       <PageHeader title="Organization Settings" subtitle="Manage your organization details" />
       <div className="space-y-3">
         <div className="flex items-center gap-4">
-          <span className="w-24 text-sm text-gray-500">Name</span>
+          <span className="w-24 text-sm text-[#6B7280]">Name</span>
           <OrgNameForm orgSlug={orgSlug} isOwner={isOwner} defaultName={org.name} />
         </div>
         <div className="flex items-center gap-4">
-          <span className="w-24 text-sm text-gray-500">Slug</span>
-          <span className="text-sm text-gray-800 font-mono">{org.slug}</span>
-          <p className="text-xs text-gray-500">The slug never changes.</p>
+          <span className="w-24 text-sm text-[#6B7280]">Slug</span>
+          <span className="text-sm text-[#111111] font-mono">{org.slug}</span>
+          <p className="text-xs text-[#6B7280]">The slug never changes.</p>
         </div>
         <div className="flex items-center gap-4">
-          <span className="w-24 text-sm text-gray-500">Your role</span>
-          <span className="text-sm text-gray-800">{role}</span>
+          <span className="w-24 text-sm text-[#6B7280]">Your role</span>
+          <span className="text-sm text-[#111111]">{role}</span>
         </div>
         {!isOwner && (
-          <p className="mt-4 text-xs text-gray-500">Only owners can edit the organization name.</p>
+          <p className="mt-4 text-xs text-[#6B7280]">Only owners can edit the organization name.</p>
         )}
-        <div className="mt-8 border-t border-gray-200 pt-6">
-          <h2 className="text-sm font-bold text-gray-800 uppercase tracking-wider mb-4">Business details</h2>
-          <p className="text-sm text-gray-500 mb-4">
+        <div className="mt-8 border-t border-[#E5E7EB] pt-6">
+          <h2 className="font-display text-sm font-bold text-[#111111] uppercase tracking-wider mb-4">Business details</h2>
+          <p className="text-sm text-[#6B7280] mb-4">
             Shown on invoices and receipts. Legal name, VAT number and contact details help your
             clients identify who the invoice is from.
           </p>
@@ -65,7 +65,7 @@ export default async function SettingsPage({ params }: PageProps) {
             defaultPhone={billing?.phone ?? null}
           />
           {!isOwner && (
-            <p className="mt-4 text-xs text-gray-500">Only owners can edit business details.</p>
+            <p className="mt-4 text-xs text-[#6B7280]">Only owners can edit business details.</p>
           )}
         </div>
       </div>

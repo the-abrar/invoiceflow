@@ -11,6 +11,7 @@ import { RevertPaidDialog } from "./revert-paid-dialog";
 import { InvoiceDeleteDialog } from "./invoice-delete-dialog";
 import { resendInvoiceEmailAction, type StatusActionState } from "./status-actions";
 import { rotatePublicLinkAction } from "./actions";
+import { Button } from "@/components/ui/Button";
 
 interface InvoiceActionsProps {
   orgSlug: string;
@@ -76,46 +77,30 @@ export function InvoiceActions({
 
       <div className="flex flex-wrap gap-3">
         {canSend && (
-          <button
-            type="button"
-            onClick={() => setSendOpen(true)}
-            className="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 transition-colors text-sm font-medium"
-          >
+          <Button variant="primary" onClick={() => setSendOpen(true)}>
             Send invoice
-          </button>
+          </Button>
         )}
         {canMarkPaid && (
-          <button
-            type="button"
-            onClick={() => setPaidOpen(true)}
-            className="px-4 py-2 bg-green-600 text-white rounded-md hover:bg-green-700 transition-colors text-sm font-medium"
-          >
+          <Button variant="accent" onClick={() => setPaidOpen(true)}>
             Mark as paid
-          </button>
+          </Button>
         )}
         {canResend && (
-          <button
-            type="button"
-            onClick={handleResend}
-            disabled={resendPending}
-            className="px-4 py-2 text-blue-600 hover:underline text-sm font-medium"
-          >
-            {resendPending ? "Sending..." : "Resend email"}
-          </button>
+          <Button variant="glass" onClick={handleResend} disabled={resendPending}>
+            {resendPending ? "Sending…" : "Resend email"}
+          </Button>
         )}
         {canRevert && (
-          <button
-            type="button"
-            onClick={() => setRevertOpen(true)}
-            className="px-4 py-2 text-red-600 hover:underline text-sm font-medium"
-          >
+          <Button variant="danger" onClick={() => setRevertOpen(true)}>
             Mark as unpaid
-          </button>
+          </Button>
         )}
         <a
           href={downloadPdfUrl}
           download
-          className="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 transition-colors text-sm font-medium"
+          className="inline-flex items-center justify-center gap-2 min-h-[40px] px-5 py-2.5 rounded-xl text-sm font-medium whitespace-nowrap bg-[#111111] text-white hover:bg-[#262626] active:scale-[0.99] shadow-sm transition-all cursor-pointer"
+          aria-label={`Download PDF for ${invoiceNumber}`}
         >
           Download PDF
         </a>
@@ -123,62 +108,54 @@ export function InvoiceActions({
           href={openPdfUrl}
           target="_blank"
           rel="noopener"
-          className="px-4 py-2 text-blue-600 hover:underline text-sm font-medium"
+          className="inline-flex items-center justify-center gap-2 min-h-[38px] px-4 py-2 rounded-xl text-sm font-medium whitespace-nowrap bg-[#F3F4F6] text-[#111111] border border-[#E5E7EB] shadow-[0_1px_2px_rgba(0,0,0,0.03)] transition-all cursor-pointer"
         >
           Open PDF
         </a>
       </div>
 
       {isOwner && (
-        <div className="pt-6 border-t border-gray-100">
-          <h3 className="text-sm font-bold text-gray-800 uppercase tracking-wider mb-4">Share link</h3>
-          <p className="text-sm text-gray-500 mb-4">
+        <div className="pt-6 border-t border-[#E5E7EB]">
+          <h3 className="font-display text-sm font-bold text-charcoal uppercase tracking-wider mb-4">Share link</h3>
+          <p className="text-sm text-foreground/50 mb-4">
             Share this public link with your client so they can view and pay
             the invoice online.
           </p>
-          <div className="flex gap-2">
-            <input
-              type="text"
-              value={`${process.env.NEXT_PUBLIC_BASE_URL ?? ""}/invoice/${publicId}`}
-              readOnly
-              className="flex-1 px-3 py-2 border border-gray-300 rounded-md text-sm text-gray-900 bg-gray-50"
-            />
-            <button
-              type="button"
-              onClick={() => {
+            <div className="flex gap-2">
+              <input
+                type="text"
+                value={`${process.env.NEXT_PUBLIC_BASE_URL ?? ""}/invoice/${publicId}`}
+                readOnly
+                className="flex-1 min-h-[42px] rounded-xl bg-white border-[#E5E7EB] px-3.5 py-2.5 text-sm text-[#111111] placeholder:text-[#9CA3AF] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#22C55E]/50 focus:border-[#22C55E] transition-all"
+              />
+              <Button variant="glass" onClick={() => {
                 navigator.clipboard.writeText(`${process.env.NEXT_PUBLIC_BASE_URL ?? ""}/invoice/${publicId}`);
-              }}
-              className="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 transition-colors text-sm font-medium"
-            >
-              Copy
-            </button>
-            <button
-              type="button"
-              onClick={() => {
+              }}>
+                Copy
+              </Button>
+              <Button variant="danger" onClick={() => {
                 rotatePublicLinkAction(orgSlug, invoiceId).then((result) => {
                   if (result.ok) {
                     window.location.reload();
                   }
                 });
-              }}
-              className="px-4 py-2 text-red-600 hover:underline text-sm font-medium"
-            >
-              Rotate link
-            </button>
-          </div>
-          <p className="text-xs text-gray-500 mt-2">
+              }}>
+                Rotate link
+              </Button>
+            </div>
+          <p className="text-xs text-foreground/50 mt-2">
             Rotating creates a new unguessable link; the old link stops working.
           </p>
         </div>
       )}
 
       {!hasBillingDetails && isOwner && (
-        <p className="text-xs text-gray-500">
-          Add your business details in <a href={`/dashboard/${orgSlug}/settings`} className="text-blue-600 hover:underline">Settings</a> to show them on the PDF.
+        <p className="text-xs text-foreground/50">
+          Add your business details in <a href={`/dashboard/${orgSlug}/settings`} className="text-sage hover:underline">Settings</a> to show them on the PDF.
         </p>
       )}
 
-      {resendPending && <p className="text-xs text-blue-600">Sending email...</p>}
+      {resendPending &&           <p className="text-xs text-sage">Sending email...</p>}
       {resendState?.error && !resendPending && (
         <p className="text-sm text-red-600">{resendState.message ?? "Failed to resend the email."}</p>
       )}
@@ -187,9 +164,9 @@ export function InvoiceActions({
       )}
 
       {canEditDelete && isOwner && (
-        <div className="pt-6 border-t border-gray-100">
-          <h3 className="text-sm font-bold text-gray-800 uppercase tracking-wider mb-4">Danger zone</h3>
-          <p className="text-sm text-gray-500 mb-4">
+        <div className="pt-6 border-t border-[#E5E7EB]">
+          <h3 className="font-display text-sm font-bold text-charcoal uppercase tracking-wider mb-4">Danger zone</h3>
+          <p className="text-sm text-foreground/50 mb-4">
             Deleting a draft invoice removes it from this organization.
           </p>
           <InvoiceDeleteDialog

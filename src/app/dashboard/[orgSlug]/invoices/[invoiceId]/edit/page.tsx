@@ -43,14 +43,14 @@ export default async function EditInvoicePage({ params }: PageProps) {
   ]);
 
   return (
-    <div className="bg-slate-50 min-h-screen">
+    <div className="bg-background min-h-screen">
       <PageHeader
         title={`Edit ${formatInvoiceNumber(invoice.number)}`}
         subtitle="Only draft invoices can be edited"
       />
       <Link
         href={`/dashboard/${orgSlug}/invoices/${invoice.id}`}
-        className="mb-4 inline-flex items-center gap-2 text-blue-600 hover:underline"
+        className="mb-4 inline-flex items-center gap-2 text-sage hover:underline"
       >
         <span>←</span> Back to invoice
       </Link>

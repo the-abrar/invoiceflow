@@ -98,42 +98,42 @@ export default async function InvoiceViewPage({ params }: PageProps) {
   const canEditDelete = invoice.status === "DRAFT" && canWrite;
 
   return (
-    <div className="bg-slate-50 min-h-screen">
+    <div className="min-h-screen">
       <PageHeader
         title={`Invoice ${formatInvoiceNumber(invoice.number)}`}
         subtitle={`${invoice.client?.name ?? "Unknown client"} • ${statusLabel}`}
       />
       <Link
         href={`/dashboard/${orgSlug}/invoices`}
-        className="mb-4 inline-flex items-center gap-2 text-blue-600 hover:underline"
+        className="mb-4 inline-flex items-center gap-2 text-[#16A34A] hover:underline"
       >
         <span>←</span> Back to invoices
       </Link>
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 mb-6">
-        <div className="bg-white p-5 rounded-lg border border-gray-100 shadow-sm">
-          <p className="text-sm text-gray-500">Status</p>
+        <div className="rounded-xl border border-[#E5E7EB] bg-white shadow-[0_1px_2px_rgba(0,0,0,0.03)] p-5">
+          <p className="text-sm text-[#6B7280]">Status</p>
           <div className="flex items-center gap-2">
-            <span className={`text-lg font-bold text-gray-800`}>{statusLabel}</span>
+            <span className={`text-lg font-bold text-[#111111]`}>{statusLabel}</span>
             {overdue && (
-              <span className="text-red-600 text-sm font-bold">({overdueDays} days overdue)</span>
+              <span className="text-[#D97706] text-sm font-bold">({overdueDays} days overdue)</span>
             )}
           </div>
         </div>
-        <div className="bg-white p-5 rounded-lg border border-gray-100 shadow-sm">
-          <p className="text-sm text-gray-500">Currency</p>
-          <p className="text-lg font-bold text-gray-800">{invoice.currency}</p>
+        <div className="rounded-xl border border-[#E5E7EB] bg-white shadow-[0_1px_2px_rgba(0,0,0,0.03)] p-5">
+          <p className="text-sm text-[#6B7280]">Currency</p>
+          <p className="text-lg font-bold text-[#111111]">{invoice.currency}</p>
         </div>
-        <div className="bg-white p-5 rounded-lg border border-gray-100 shadow-sm">
-          <p className="text-sm text-gray-500">VAT rate</p>
-          <p className="text-lg font-bold text-gray-800">{formatBps(invoice.vatBps)}</p>
+        <div className="rounded-xl border border-[#E5E7EB] bg-white shadow-[0_1px_2px_rgba(0,0,0,0.03)] p-5">
+          <p className="text-sm text-[#6B7280]">VAT rate</p>
+          <p className="text-lg font-bold text-[#111111]">{formatBps(invoice.vatBps)}</p>
         </div>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <div className="lg:col-span-2 space-y-6">
           {overdue && (
-            <div className="bg-red-50 border border-red-200 text-red-800 rounded-lg p-4 mb-2">
+            <div className="bg-[#D97706]/10 border border-[#D97706]/30 text-[#9A3412] rounded-xl p-4 mb-2">
               <p className="text-sm font-medium mb-1">This invoice is overdue.</p>
               <p className="text-sm">
                 It was sent on{" "}
@@ -142,50 +142,50 @@ export default async function InvoiceViewPage({ params }: PageProps) {
               </p>
             </div>
           )}
-          <div className="bg-white p-6 rounded-lg border border-gray-100 shadow-sm">
+          <div className="rounded-xl border border-[#E5E7EB] bg-white shadow-[0_1px_2px_rgba(0,0,0,0.03)] p-6">
             <div className="flex justify-between items-start mb-4">
               <div>
-                <h2 className="text-lg font-bold text-gray-800">Line items</h2>
-                <p className="text-sm text-gray-500">
+                <h2 className="font-display text-lg font-bold text-[#111111]">Line items</h2>
+                <p className="text-sm text-[#6B7280]">
                   {invoice.items.length} line item{invoice.items.length === 1 ? "" : "s"}
                 </p>
               </div>
               {canEditDelete && (
                 <Link
                   href={`/dashboard/${orgSlug}/invoices/${invoice.id}/edit`}
-                  className="text-blue-600 hover:underline text-sm font-medium"
+                  className="text-[#16A34A] hover:underline text-sm font-medium"
                 >
                   Edit invoice
                 </Link>
               )}
             </div>
             <div className="min-w-0 overflow-x-auto">
-              <table className="w-full text-left text-sm text-gray-700">
+              <table className="w-full text-left text-sm text-[#111111]">
                 <thead>
-                  <tr className="bg-gray-50 border-b border-gray-200">
-                    <th scope="col" className="px-4 py-3 text-gray-600 font-medium">
+                  <tr className="bg-[#F3F4F6] border-b border-[#F3F4F6]">
+                    <th scope="col" className="px-4 py-3 text-xs uppercase tracking-wider text-[#6B7280] font-medium">
                       Description
                     </th>
-                    <th scope="col" className="px-4 py-3 text-gray-600 font-medium text-right">
+                    <th scope="col" className="px-4 py-3 text-xs uppercase tracking-wider text-[#6B7280] font-medium text-right">
                       Qty
                     </th>
-                    <th scope="col" className="px-4 py-3 text-gray-600 font-medium text-right">
+                    <th scope="col" className="px-4 py-3 text-xs uppercase tracking-wider text-[#6B7280] font-medium text-right">
                       Unit price
                     </th>
-                    <th scope="col" className="px-4 py-3 text-gray-600 font-medium text-right">
+                    <th scope="col" className="px-4 py-3 text-xs uppercase tracking-wider text-[#6B7280] font-medium text-right">
                       Line total
                     </th>
                   </tr>
                 </thead>
                 <tbody>
                   {invoice.items.map((item) => (
-                    <tr key={item.id} className="bg-white border-b border-gray-100">
+                    <tr key={item.id} className="border-b border-[#F3F4F6] hover:bg-[#F9FAFB] transition-colors">
                       <td className="px-4 py-3">{item.description}</td>
                       <td className="px-4 py-3 text-right">{item.quantity}</td>
-                      <td className="px-4 py-3 text-right font-mono">
+                      <td className="px-4 py-3 text-right">
                         {formatMoney(item.unitAmount, currency)}
                       </td>
-                      <td className="px-4 py-3 text-right font-mono">
+                      <td className="px-4 py-3 text-right">
                         {formatMoney(item.quantity * item.unitAmount, currency)}
                       </td>
                     </tr>
@@ -195,52 +195,52 @@ export default async function InvoiceViewPage({ params }: PageProps) {
             </div>
           </div>
 
-          <div className="bg-white p-6 rounded-lg border border-gray-100 shadow-sm">
+          <div className="rounded-xl border border-[#E5E7EB] bg-white shadow-[0_1px_2px_rgba(0,0,0,0.03)] p-6">
             <div className="flex justify-between items-start mb-4">
               <div>
-                <h2 className="text-lg font-bold text-gray-800">Invoice details</h2>
-                <p className="text-sm text-gray-500">
+                <h2 className="font-display text-lg font-bold text-[#111111]">Invoice details</h2>
+                <p className="text-sm text-[#6B7280]">
                   {invoice.client?.name ?? "Unknown client"}{invoice.client?.email ? ` (${invoice.client.email})` : ""}
                 </p>
               </div>
             </div>
             <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-3 text-sm">
-              <dt className="text-gray-500">Invoice number</dt>
-              <dd className="text-gray-800 font-medium">{formatInvoiceNumber(invoice.number)}</dd>
-              <dt className="text-gray-500">Issue date</dt>
-              <dd className="text-gray-800">{new Date(invoice.issueDate).toLocaleDateString()}</dd>
-              <dt className="text-gray-500">Due date</dt>
-              <dd className="text-gray-800">{new Date(invoice.dueDate).toLocaleDateString()}</dd>
+              <dt className="text-[#6B7280]">Invoice number</dt>
+              <dd className="text-[#111111] font-medium">{formatInvoiceNumber(invoice.number)}</dd>
+              <dt className="text-[#6B7280]">Issue date</dt>
+              <dd className="text-[#111111]">{new Date(invoice.issueDate).toLocaleDateString()}</dd>
+              <dt className="text-[#6B7280]">Due date</dt>
+              <dd className="text-[#111111]">{new Date(invoice.dueDate).toLocaleDateString()}</dd>
               {invoice.sentAt && (
                 <>
-                  <dt className="text-gray-500">Sent at</dt>
-                  <dd className="text-gray-800">{new Date(invoice.sentAt).toLocaleDateString()}</dd>
+                  <dt className="text-[#6B7280]">Sent at</dt>
+                  <dd className="text-[#111111]">{new Date(invoice.sentAt).toLocaleDateString()}</dd>
                 </>
               )}
               {invoice.paidAt && (
                 <>
-                  <dt className="text-gray-500">Paid at</dt>
-                  <dd className="text-gray-800">{new Date(invoice.paidAt).toLocaleDateString()}</dd>
+                  <dt className="text-[#6B7280]">Paid at</dt>
+                  <dd className="text-[#111111]">{new Date(invoice.paidAt).toLocaleDateString()}</dd>
                 </>
               )}
-              <dt className="text-gray-500">Emailed</dt>
-              <dd className="text-gray-800">{invoice.emailCount} time{invoice.emailCount === 1 ? "" : "s"}</dd>
-              <dt className="text-gray-500">Subtotal</dt>
-              <dd className="text-right font-medium">{formatMoney(totals.subtotal, currency)}</dd>
-              <dt className="text-gray-500">VAT ({formatBps(invoice.vatBps)})</dt>
-              <dd className="text-right font-medium">{formatMoney(totals.vat, currency)}</dd>
-              <dt className="text-gray-500">Total</dt>
-              <dd className="text-right font-bold">{formatMoney(totals.total, currency)}</dd>
+              <dt className="text-[#6B7280]">Emailed</dt>
+              <dd className="text-[#111111]">{invoice.emailCount} time{invoice.emailCount === 1 ? "" : "s"}</dd>
+              <dt className="text-[#6B7280]">Subtotal</dt>
+              <dd className="text-right font-medium text-[#111111]">{formatMoney(totals.subtotal, currency)}</dd>
+              <dt className="text-[#6B7280]">VAT ({formatBps(invoice.vatBps)})</dt>
+              <dd className="text-right font-medium text-[#111111]">{formatMoney(totals.vat, currency)}</dd>
+              <dt className="text-[#6B7280]">Total</dt>
+              <dd className="text-right font-bold text-[#111111]">{formatMoney(totals.total, currency)}</dd>
               {invoice.paymentNote && (
                 <>
-                  <dt className="text-gray-500">Payment note</dt>
-                  <dd className="text-gray-800 whitespace-pre-line">{invoice.paymentNote}</dd>
+                  <dt className="text-[#6B7280]">Payment note</dt>
+                  <dd className="text-[#111111] whitespace-pre-line">{invoice.paymentNote}</dd>
                 </>
               )}
               {invoice.notes && (
                 <>
-                  <dt className="text-gray-500">Notes</dt>
-                  <dd className="text-gray-800 whitespace-pre-line">{invoice.notes}</dd>
+                  <dt className="text-[#6B7280]">Notes</dt>
+                  <dd className="text-[#111111] whitespace-pre-line">{invoice.notes}</dd>
                 </>
               )}
             </dl>

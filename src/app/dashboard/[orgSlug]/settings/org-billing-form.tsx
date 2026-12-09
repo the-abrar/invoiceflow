@@ -3,7 +3,7 @@
 import { useActionState, useState } from "react";
 import { updateOrgBillingDetailsAction } from "./actions";
 import { FormField } from "@/components/FormField";
-import { SubmitButton } from "@/components/SubmitButton";
+import { Button } from "@/components/ui/Button";
 
 interface OrgBillingFormProps {
   orgSlug: string;
@@ -83,9 +83,9 @@ export function OrgBillingForm({
         error={state.fieldErrors?.phone}
         disabled={!isOwner}
       />
-      <SubmitButton loading={isPending} disabled={!isOwner}>
+      <Button loading={isPending} disabled={!isOwner} variant="accent" type="submit">
         {isOwner ? "Save business details" : "Read-only (owner only)"}
-      </SubmitButton>
+      </Button>
       {state.error && (
         <span className="text-xs text-red-600">{state.error}</span>
       )}

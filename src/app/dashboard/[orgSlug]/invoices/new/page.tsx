@@ -39,13 +39,13 @@ export default async function NewInvoicePage({ params }: PageProps) {
   ]);
 
   return (
-    <div className="bg-slate-50 min-h-screen">
+    <div className="bg-background min-h-screen">
       <PageHeader
         title="New invoice"
         subtitle="Create a draft invoice for a client in this organization"
       />
       {plan === "FREE" && !usage.allowed && (
-        <div className="mb-4 bg-amber-50 border border-amber-200 text-amber-800 rounded-md p-3 text-sm">
+        <div className="mb-4 bg-amber-50 border border-amber-200 text-amber-800 rounded-xl p-3 text-sm">
           You&apos;ve used {usage.used} of {usage.limit} invoices this month. The limit resets on the first day of the next
           month.
         </div>
@@ -61,7 +61,7 @@ export default async function NewInvoicePage({ params }: PageProps) {
       />
       <Link
         href={`/dashboard/${orgSlug}/invoices`}
-        className="mt-6 inline-flex items-center gap-2 text-blue-600 hover:underline"
+        className="mt-6 inline-flex items-center gap-2 text-sage hover:underline"
       >
         <span>←</span> Back to invoices
       </Link>

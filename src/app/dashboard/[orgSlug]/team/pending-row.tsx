@@ -2,6 +2,7 @@
 
 import { useActionState } from "react";
 import { revokeInviteFormAction, resendInviteFormAction } from "./actions";
+import { Button } from "@/components/ui/Button";
 
 interface PendingRowProps {
   orgSlug: string;
@@ -22,35 +23,37 @@ export function PendingRow({ orgSlug, invitation }: PendingRowProps) {
       <form action={resendAction}>
         <input type="hidden" name="orgSlug" value={orgSlug} />
         <input type="hidden" name="invitationId" value={invitation.id} />
-        <button
+        <Button
+          variant="glass"
           type="submit"
           disabled={isResending}
-          className="text-xs text-blue-600 hover:bg-blue-50 rounded px-2 py-1 disabled:text-gray-400"
+          className="text-xs px-2.5 py-1.5"
         >
-          {isResending ? "Sending..." : "Resend"}
-        </button>
+          {isResending ? "Sending…" : "Resend"}
+        </Button>
       </form>
       {resendState?.ok && resendState?.link && (
-        <div className="flex items-center gap-1 px-2 py-1 bg-green-50 rounded text-xs text-green-700">
+        <div className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#DCFCE7] text-[10px] font-medium text-[#166534] border-[#86EFAC]">
           Sent
         </div>
       )}
       {resendState?.error && (
-        <span className="text-xs text-red-600">{resendState.error}</span>
+        <span className="text-xs text-[#D97706]">{resendState.error}</span>
       )}
       <form action={revokeAction}>
         <input type="hidden" name="orgSlug" value={orgSlug} />
         <input type="hidden" name="invitationId" value={invitation.id} />
-        <button
+        <Button
+          variant="danger"
           type="submit"
           disabled={isRevoking}
-          className="text-xs text-red-600 hover:bg-red-50 rounded px-2 py-1 disabled:text-gray-400"
+          className="text-xs px-2.5 py-1.5"
         >
-          {isRevoking ? "Revoking..." : "Revoke"}
-        </button>
+          {isRevoking ? "Revoking…" : "Revoke"}
+        </Button>
       </form>
       {revokeState?.ok && (
-        <span className="text-xs text-green-600">Revoked</span>
+        <span className="text-xs text-[#166534]">Revoked</span>
       )}
     </div>
   );

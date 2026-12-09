@@ -34,21 +34,21 @@ export function ClientForm({ mode, orgSlug, clientId, client }: ClientFormProps)
   const [state, formAction, isPending] = useActionState(serverAction, null);
 
   return (
-    <form action={formAction} className="space-y-4 bg-white p-6 rounded-lg border border-gray-100 shadow-sm">
-      <h2 className="text-lg font-bold text-gray-800">{mode === "create" ? "New client" : "Edit client"}</h2>
+    <form action={formAction} className="space-y-4 bg-card p-6 rounded-2xl border border-border shadow-sm">
+      <h2 className="font-display text-lg font-bold tracking-tight text-charcoal">{mode === "create" ? "New client" : "Edit client"}</h2>
 
       {mode === "create" && state?.duplicateEmail && (
-        <div className="bg-amber-50 border border-amber-200 text-amber-800 rounded-md p-4">
+        <div className="bg-mint border border-sage-light text-charcoal rounded-xl p-4">
           <p className="text-sm font-medium">
             A client with this email already exists in this organization.
           </p>
-          <p className="text-sm mt-1">Create anyway to allow a duplicate email within this organization.</p>
+          <p className="text-sm mt-1 text-foreground/60">Create anyway to allow a duplicate email within this organization.</p>
           <button
             type="submit"
             name="confirmDuplicate"
             value="true"
             disabled={isPending}
-            className="mt-3 inline-flex items-center gap-1 text-sm font-medium text-amber-700 underline underline-offset-4 hover:text-amber-900"
+            className="mt-3 inline-flex items-center gap-1 text-sm font-medium text-charcoal underline underline-offset-4 hover:text-charcoal"
           >
             <span>Create anyway</span>
             {isPending ? <span className="animate-spin">↻</span> : null}

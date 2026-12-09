@@ -7,6 +7,7 @@
 import { useActionState, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { deleteClientAction } from "./actions";
+import { Button } from "@/components/ui/Button";
 
 interface ClientDeleteDialogProps {
   orgSlug: string;
@@ -43,31 +44,27 @@ export function ClientDeleteDialog({ orgSlug, clientId, clientName, open, onClos
         if (event.target === event.currentTarget) onClose();
       }}
     >
-      <div className="bg-white p-6 rounded-lg shadow-xl border border-gray-200 w-full max-w-md mx-4">
-        <h3 className="text-lg font-bold text-gray-800 mb-2">Delete client</h3>
-        <p className="text-gray-600 mb-4">
-          Are you sure you want to delete <span className="font-medium">&quot;{clientName}&quot;</span>? This cannot be undone.
+      <div className="bg-white border border-[#E5E7EB] shadow-[0_1px_2px_rgba(0,0,0,0.03)] rounded-3xl p-6 w-full max-w-md mx-4">
+        <h3 className="font-display text-lg font-bold text-[#111111] mb-2">Delete client</h3>
+        <p className="text-[#6B7280] mb-4">
+          Are you sure you want to delete <span className="font-medium text-[#111111]">&quot;{clientName}&quot;</span>? This cannot be undone.
         </p>
 
         {state?.error === "HAS_INVOICES" && (
-          <p className="text-sm text-red-600 mb-4">{state.message}</p>
+          <p className="text-sm text-[#D97706] mb-4">{state.message}</p>
         )}
         {state?.error && state?.error !== "HAS_INVOICES" && (
-          <p className="text-sm text-red-600 mb-4">{state.message ?? "Failed to delete the client."}</p>
+          <p className="text-sm text-[#D97706] mb-4">{state.message ?? "Failed to delete the client."}</p>
         )}
 
         <div className="flex justify-end gap-3">
-          <button type="button" onClick={onClose} className="px-4 py-2 text-gray-600 hover:bg-gray-100 rounded-md transition-colors">
+          <Button variant="glass" onClick={onClose}>
             Cancel
-          </button>
+          </Button>
           <form action={deleteAction}>
-            <button
-              type="submit"
-              disabled={isPending}
-              className="px-4 py-2 bg-red-600 text-white rounded-md hover:bg-red-700 disabled:bg-gray-300 disabled:cursor-not-allowed transition-colors"
-            >
-              {isPending ? "Deleting..." : "Delete client"}
-            </button>
+            <Button variant="danger" disabled={isPending} type="submit">
+              {isPending ? "Deleting…" : "Delete client"}
+            </Button>
           </form>
         </div>
       </div>
@@ -85,7 +82,7 @@ export function ClientDeleteTrigger({ orgSlug, clientId, clientName }: ClientDel
   const [open, setOpen] = useState<boolean>(() => false);
   return (
     <>
-      <button type="button" onClick={() => setOpen(true)} className="text-sm text-red-600 hover:underline">
+      <button type="button" onClick={() => setOpen(true)} className="text-sm text-[#D97706] hover:underline font-medium">
         Delete client
       </button>
       <ClientDeleteDialog orgSlug={orgSlug} clientId={clientId} clientName={clientName} open={open} onClose={() => setOpen(false)} />

@@ -61,7 +61,7 @@ export function CheckoutStatusPoller({ plan }: CheckoutStatusPollerProps) {
 
   if (flipped) {
     return (
-      <div className="max-w-2xl mb-6 bg-green-50 border border-green-200 text-green-800 rounded-md p-3 text-sm">
+      <div className="max-w-2xl mb-6 bg-green-50 border border-green-200 text-green-800 rounded-xl p-3 text-sm">
         You&apos;re on Pro
       </div>
     );
@@ -69,7 +69,7 @@ export function CheckoutStatusPoller({ plan }: CheckoutStatusPollerProps) {
 
   if (polling) {
     return (
-      <div className="max-w-2xl mb-6 bg-blue-50 border border-blue-200 text-blue-800 rounded-md p-3 text-sm">
+      <div className="max-w-2xl mb-6 bg-blue-50 border border-blue-200 text-blue-800 rounded-xl p-3 text-sm">
         Still waiting for Stripe. In development make sure `stripe listen` is
         running; otherwise refresh in a moment.
       </div>

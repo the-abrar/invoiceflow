@@ -5,8 +5,8 @@
 // state, no double submit. On EMAIL_FAILED shows an amber notice with a
 // "Mark as sent anyway" fallback.
 
-import { useActionState, useCallback, useRef, useEffect } from "react";
-import { SubmitButton } from "@/components/FormField";
+import { useActionState, useCallback, useEffect, useRef } from "react";
+import { Button } from "@/components/ui/Button";
 import { sendInvoiceAction } from "./status-actions";
 
 interface SendInvoiceDialogProps {
@@ -69,19 +69,19 @@ export function SendInvoiceDialog({
         if (event.target === event.currentTarget) onClose();
       }}
     >
-      <div className="bg-white p-6 rounded-xl shadow-xl border border-gray-200 w-full max-w-md mx-4">
+      <div className="bg-white border border-[#E5E7EB] shadow-[0_1px_2px_rgba(0,0,0,0.03)] rounded-3xl p-6 w-full max-w-md mx-4">
         <div className="flex items-center justify-between mb-3">
-          <h3 className="text-lg font-bold text-gray-800" id="send-invoice-dialog-title">
+          <h3 className="font-display text-lg font-bold text-[#111111]" id="send-invoice-dialog-title">
             Send invoice
           </h3>
-          <button type="button" onClick={onClose} className="text-gray-400 hover:text-gray-600">
+          <button type="button" onClick={onClose} className="text-[#111111]/40 hover:text-[#111111]/60">
             <span aria-hidden="true">×</span>
             <span className="sr-only">Close</span>
           </button>
         </div>
 
-        <p className="text-sm text-gray-500 mb-4">
-          Recipient: <span className="font-medium">{clientName}</span> &lt;{clientEmail}&gt; (read-only)
+        <p className="text-sm text-[#6B7280] mb-4">
+          Recipient: <span className="font-medium text-[#111111]">{clientName}</span> &lt;{clientEmail}&gt; (read-only)
         </p>
 
         <form
@@ -95,68 +95,67 @@ export function SendInvoiceDialog({
               name="sendEmail"
               type="checkbox"
               defaultChecked={true}
-              className="rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+              className="rounded border-[#E5E7EB] text-[#22C55E] focus:ring-[#22C55E] bg-[#F3F4F6]"
             />
-            <span className="text-sm font-medium text-gray-700">Send by email</span>
+            <span className="text-sm font-medium text-[#111111]">Send by email</span>
           </label>
 
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">
+            <label className="block text-sm font-medium text-[#111111] mb-1">
               Personal message (optional)
             </label>
             <textarea
               name="message"
               rows={3}
               maxLength={500}
-              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-blue-500 focus:outline-none"
+              className="w-full min-h-[42px] rounded-xl bg-white border-[#E5E7EB] px-3.5 py-2.5 text-sm text-[#111111] placeholder:text-[#9CA3AF] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#22C55E]/50 focus:border-[#22C55E] transition-all"
               placeholder="Add a short personal note..."
             />
-            <p className="text-xs text-gray-500 mt-1">Up to 500 characters</p>
+            <p className="text-xs text-[#6B7280] mt-1">Up to 500 characters</p>
           </div>
 
           <input type="hidden" name="markSentAnyway" value="" />
 
-          <div className="bg-gray-50 border border-gray-100 rounded-lg p-3 mt-3 text-sm">
+          <div className="rounded-xl border border-[#E5E7EB] bg-white p-3 mt-3 text-sm">
             <div className="flex justify-between mb-1">
-              <span className="text-gray-600">Invoice</span>
-              <span className="font-medium">{invoiceNumber}</span>
+              <span className="text-[#6B7280]">Invoice</span>
+              <span className="font-medium text-[#111111]">{invoiceNumber}</span>
             </div>
             <div className="flex justify-between mb-1">
-              <span className="text-gray-600">Total</span>
-              <span className="font-medium">{total}</span>
+              <span className="text-[#6B7280]">Total</span>
+              <span className="font-medium text-[#111111]">{total}</span>
             </div>
             <div className="flex justify-between">
-              <span className="text-gray-600">Due date</span>
-              <span className="font-medium">{dueDate}</span>
+              <span className="text-[#6B7280]">Due date</span>
+              <span className="font-medium text-[#111111]">{dueDate}</span>
             </div>
           </div>
 
           {state?.fieldErrors?.message && (
-            <p className="text-sm text-red-600">{state.fieldErrors.message.join(" ")}</p>
+            <p className="text-sm text-[#D97706]">{state.fieldErrors.message.join(" ")}</p>
           )}
 
           {failed && (
-            <div className="bg-amber-50 border border-amber-200 rounded-lg p-3 text-sm mb-3">
-              <p className="text-amber-800 font-medium mb-1">The email could not be sent.</p>
-              {state.message && <p className="text-amber-700 text-xs mb-2">{state.message}</p>}
-              <button
-                type="button"
+            <div className="rounded-xl bg-[#D97706]/10 border border-[#D97706]/30 text-[#9A3412] p-3 text-sm mb-3">
+              <p className="font-medium mb-1 text-[#9A3412]">The email could not be sent.</p>
+              {state.message && <p className="text-xs text-[#9A3412] mb-2">{state.message}</p>}
+              <Button
+                variant="glass"
                 onClick={handleMarkSentAnyway}
                 disabled={isPending}
-                className="text-xs text-blue-600 hover:underline font-medium"
               >
                 Mark as sent anyway (I will share it manually)
-              </button>
+              </Button>
             </div>
           )}
 
           <div className="flex justify-end gap-3 mt-4">
-            <button type="button" onClick={onClose} disabled={isPending} className="px-4 py-2 text-gray-600 hover:bg-gray-100 rounded-md transition-colors">
+            <Button variant="glass" onClick={onClose} disabled={isPending}>
               Cancel
-            </button>
-            <SubmitButton loading={isPending}>
-              {isPending ? "Sending..." : "Send invoice"}
-            </SubmitButton>
+            </Button>
+            <Button variant="accent" loading={isPending} type="submit">
+              {isPending ? "Sending…" : "Send invoice"}
+            </Button>
           </div>
         </form>
       </div>

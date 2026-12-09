@@ -15,7 +15,7 @@ export default function InvoicePublicLayout({
   return (
     <html lang="en">
       <head />
-      <body className="bg-gray-50 min-h-screen">
+      <body className="bg-background min-h-screen">
         <main className="max-w-2xl mx-auto py-10 px-4 sm:px-6">{children}</main>
       </body>
     </html>

@@ -1,37 +1,64 @@
 // src/app/dashboard/[orgSlug]/page.tsx
-// Dashboard Overview page.
+// Dashboard Overview page — crisp bento-grid redesign.
 // Server component. Calls its own guard (requirePermission "invoice:read");
 // MEMBER and OWNER may see it. The org id comes ONLY from the guard result.
-// The only URL inputs are the org slug and the whitelisted ?cur= param.
-// All invoice data flows through tenantDb(ctx.org.id) + calcTotals (same
-// function as the invoice page, PDF and webhook), so dashboard numbers equal
-// what users see on invoices. No raw SQL.
+// All invoice data flows through tenantDb(ctx.org.id) + calcTotals, so dashboard
+// numbers equal what users see on invoices. No raw SQL.
 export const dynamic = "force-dynamic";
 
 import { requireOrgPage } from "@/lib/tenant";
 import Forbidden from "@/components/Forbidden";
 import { tenantDb } from "@/lib/tenant-db";
 import { db } from "@/lib/db";
-import { formatMoney, type Currency } from "@/lib/money";
+import { type Currency } from "@/lib/money";
 import { isCurrency } from "@/lib/money";
 import { loadDashboardRows } from "@/lib/dashboard-data";
 import {
   computeKpis,
   currenciesWithActivity,
   deltaPercentTenths,
-  monthlyRevenue,
+  invoiceTotalMinor,
+  monthlyAggregates,
   pickDefaultCurrency,
+  type InvoiceRow,
   type Kpis,
-  type MonthlyBucket,
+  type MonthlyAggregate,
 } from "@/lib/dashboard-stats";
-import { PageHeader } from "@/components/PageHeader";
-import { StatCard } from "@/components/StatCard";
-import { EmptyState } from "@/components/EmptyState";
+import Link from "next/link";
+import { DashboardSubHeader } from "@/components/bento/DashboardSubHeader";
+import { CollectionHealthCard } from "@/components/bento/CollectionHealthCard";
+import { InvoicesBreakdownCard } from "@/components/bento/InvoicesBreakdownCard";
 import { RevenueChart } from "@/components/RevenueChart";
+import { RecentInvoicesTable } from "@/components/bento/RecentInvoicesTable";
+import { NetBalanceCard } from "@/components/bento/NetBalanceCard";
+import { RevenueByClientCard } from "@/components/bento/RevenueByClientCard";
+import { EmptyState } from "@/components/EmptyState";
 
 interface PageProps {
   params: Promise<{ orgSlug: string }>;
   searchParams: Promise<{ cur?: string }>;
+}
+
+interface RecentInvoice {
+  id: string;
+  number: number;
+  status: "DRAFT" | "SENT" | "PAID";
+  currency: string;
+  issueDate: Date | string;
+  client: { name: string; email: string } | null;
+  total: number;
+}
+
+interface RawInvoiceRow {
+  id: string;
+  number: number;
+  status: "DRAFT" | "SENT" | "PAID";
+  currency: string;
+  vatBps: number;
+  issueDate: Date;
+  clientId: string;
+  client: { name: string; email: string } | null;
+  items: Array<{ quantity: number; unitAmount: number }>;
 }
 
 export async function generateMetadata({ params }: PageProps): Promise<import("next").Metadata> {
@@ -49,17 +76,14 @@ export default async function OverviewPage({ params, searchParams }: PageProps) 
     return <Forbidden orgSlug={guard.orgSlug} />;
   }
 
-  const { org, role } = guard.ctx;
+  const { org } = guard.ctx;
   const orgId = org.id;
-  const isOwner = role === "OWNER";
   const now = new Date();
 
-  // ?cur= whitelist: GBP | USD | EUR. Anything else falls back to the default.
-  const requested = cur ?? "";
-  const requestedCur = isCurrency(requested) ? (requested as Currency) : null;
+  const requestedCur = isCurrency(cur ?? "") ? (cur as Currency) : null;
 
-  const { sent, paid, truncated } = await loadDashboardRows(guard.ctx, now);
-  const rows = [...sent, ...paid];
+  const { sent, paid: paidRows, truncated } = await loadDashboardRows(guard.ctx, now);
+  const rows = [...sent, ...paidRows];
 
   const allCurrencies = currenciesWithActivity(rows);
   const selectedCurrency: Currency =
@@ -68,206 +92,135 @@ export default async function OverviewPage({ params, searchParams }: PageProps) 
       : pickDefaultCurrency(rows, org.defaultCurrency);
 
   const kpis: Kpis = computeKpis(rows, { currency: selectedCurrency, now });
-  const chartData: MonthlyBucket[] = monthlyRevenue(rows, { currency: selectedCurrency, now, months: 12 });
+  const chartData: MonthlyAggregate[] = monthlyAggregates(rows, { currency: selectedCurrency, now, months: 12 });
 
   const deltaTenths = deltaPercentTenths(kpis.revenueThisMonth, kpis.revenuePrevMonth);
   const deltaMinor = kpis.revenueThisMonth - kpis.revenuePrevMonth;
 
-  const [memberCount, pendingCount, clientCount, invoiceCount] =
+  const [clientCount, invoiceCount] =
     (await Promise.all([
-      (tenantDb(orgId).membership.count()) as unknown as Promise<number>,
-      (tenantDb(orgId).invitation.count({
-        where: { acceptedAt: null, expiresAt: { gt: now } },
-      })) as unknown as Promise<number>,
       (tenantDb(orgId).client.count()) as unknown as Promise<number>,
       (tenantDb(orgId).invoice.count()) as unknown as Promise<number>,
-    ])) as [number, number, number, number];
+    ])) as [number, number];
 
-  const hasPaidRevenue = chartData.some((d) => d.amount > 0);
+  // Derived health metrics from real data.
+  const paidCount = Math.max(0, invoiceCount - kpis.pending.count - kpis.overdue.count);
+  const trackedTotal = paidCount + kpis.pending.count + kpis.overdue.count;
+  const collectionRate = trackedTotal > 0 ? Math.round((paidCount / trackedTotal) * 1000) / 10 : 0;
+  const onTimePayment = trackedTotal > 0 ? Math.round(((trackedTotal - kpis.overdue.count) / trackedTotal) * 1000) / 10 : 0;
+
+  // Recent invoices (real records) for the table and client breakdown cards.
+  const recentInvoicesRaw = (await tenantDb(orgId).invoice.findMany({
+    orderBy: { issueDate: "desc" },
+    take: 200,
+    select: {
+      id: true,
+      number: true,
+      status: true,
+      currency: true,
+      vatBps: true,
+      issueDate: true,
+      clientId: true,
+      client: { select: { name: true, email: true } },
+      items: { select: { quantity: true, unitAmount: true } },
+    },
+  })) as unknown as RawInvoiceRow[];
+
+  const recentInvoices: RecentInvoice[] = recentInvoicesRaw.map((inv) => ({
+    id: inv.id,
+    number: inv.number,
+    status: inv.status,
+    currency: inv.currency,
+    issueDate: inv.issueDate,
+    client: inv.client,
+    total: invoiceTotalMinor(inv as unknown as InvoiceRow),
+  }));
+
+  // Top clients by revenue (aggregated from real invoice records).
+  const clientTotals = new Map<string, { name: string; amount: number }>();
+  let grandTotal = 0;
+  for (const inv of recentInvoicesRaw) {
+    if (inv.status === "DRAFT") continue;
+    const total = invoiceTotalMinor(inv as unknown as InvoiceRow);
+    grandTotal += total;
+    const entry = clientTotals.get(inv.clientId) ?? { name: inv.client?.name ?? "Unknown client", amount: 0 };
+    entry.amount += total;
+    clientTotals.set(inv.clientId, entry);
+  }
+  const topClients = [...clientTotals.values()]
+    .sort((a, b) => b.amount - a.amount)
+    .slice(6)
+    .map((c) => ({ name: c.name, amount: c.amount, share: grandTotal > 0 ? (c.amount / grandTotal) * 100 : 0 }));
+
   const hasAnyInvoices = invoiceCount > 0;
-  const showPills = allCurrencies.length >= 2;
-
-  function revenueDeltaHint(): string {
-    if (deltaTenths === null) return "vs last month: n/a";
-    const abs = Math.abs(deltaTenths);
-    const whole = Math.floor(abs / 10);
-    const digit = abs % 10;
-    const pctSign = deltaTenths >= 0 ? "+" : "-";
-    const deltaAbs = Math.abs(deltaMinor);
-    const deltaSign = deltaMinor >= 0 ? "+" : "-";
-    return `${deltaSign}${formatMoney(deltaAbs, selectedCurrency)} (${pctSign}${whole}.${digit}%) vs last month`;
-  }
-
-  function KpiCard({
-    label,
-    value,
-    hint,
-    accent,
-  }: {
-    label: string;
-    value: string;
-    hint: string;
-    accent?: boolean;
-  }) {
-    return (
-      <div className={`bg-white p-5 rounded-lg border border-gray-100 shadow-sm ${accent ? "border-red-200" : ""}`}>
-        <p className={`text-sm font-medium ${accent ? "text-red-700" : "text-gray-500"}`}>{label}</p>
-        <p className={`text-2xl font-bold ${accent ? "text-red-700" : "text-gray-800"} mt-1`}>{value}</p>
-        {hint && <p className={`text-xs ${accent ? "text-red-500" : "text-gray-600"} mt-1`}>{hint}</p>}
-      </div>
-    );
-  }
 
   return (
-    <div className="bg-slate-50 min-h-screen">
-      <PageHeader
-        title="Overview"
-        subtitle={`Organization: ${org.name}`}
-        right={
-          <span
-            className={`px-3 py-1.5 rounded-md text-xs font-medium uppercase tracking-wider ${
-              isOwner ? "bg-blue-100 text-blue-700" : "bg-gray-100 text-gray-700"
-            }`}
-          >
-            {role}
-          </span>
-        }
-      />
+    <div className="min-h-screen bg-[#F5F5F7]">
+      <DashboardSubHeader orgSlug={orgSlug} />
 
-      {showPills && (
-        <div className="flex flex-wrap gap-2 mb-6">
-          {allCurrencies.map((c) => (
-            <a
-              key={c}
-              href={`/dashboard/${orgSlug}?cur=${c}`}
-              className={`px-3 py-1.5 rounded-md text-sm font-medium transition ${
-                c === selectedCurrency
-                  ? "bg-blue-600 text-white"
-                  : "bg-white text-gray-700 border border-gray-200 hover:bg-gray-50"
-              }`}
-            >
-              {c}
-            </a>
-          ))}
-          <span className="ml-auto py-1.5 text-xs text-gray-500">
-            Amounts are never converted between currencies
-          </span>
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+        {/* Row 1 */}
+        <CollectionHealthCard
+          collectionRate={collectionRate}
+          onTimePayment={onTimePayment}
+          totalInvoices={invoiceCount}
+          delta={deltaTenths === null ? "+0.0%" : `${deltaMinor >= 0 ? "+" : "-"}${Math.abs(deltaTenths) / 10}%`}
+          sparklineValues={chartData.map((d) => d.paid)}
+        />
+        <InvoicesBreakdownCard
+          orgSlug={orgSlug}
+          paid={chartData.reduce((s, d) => s + d.paid, 0)}
+          pending={kpis.pending.amount}
+          overdue={kpis.overdue.amount}
+          currency={selectedCurrency}
+        />
+
+        {/* Row 2 */}
+        <div className="lg:col-span-2 rounded-xl border border-[#E5E7EB] bg-white shadow-[0_1px_2px_rgba(0,0,0,0.03)] p-5">
+          <RevenueChart data={chartData} currency={selectedCurrency} />
         </div>
-      )}
+        <RecentInvoicesTable invoices={recentInvoices} currency={selectedCurrency} />
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 mb-6">
-        <KpiCard
-          label="Revenue this month"
-          value={formatMoney(kpis.revenueThisMonth, selectedCurrency)}
-          hint={revenueDeltaHint()}
+        {/* Row 3 */}
+        <NetBalanceCard
+          netCollected={kpis.revenueThisMonth}
+          currency={selectedCurrency}
+          monthly={chartData.map((d) => ({
+            label: d.label,
+            collected: d.paid,
+            outstanding: d.pending + d.overdue,
+          }))}
         />
-        <KpiCard
-          label="Pending"
-          value={formatMoney(kpis.pending.amount, selectedCurrency)}
-          hint={`${kpis.pending.count} invoice${kpis.pending.count === 1 ? "" : "s"} not yet due`}
-        />
-        <KpiCard
-          label="Overdue"
-          value={formatMoney(kpis.overdue.amount, selectedCurrency)}
-          hint={`${kpis.overdue.count} overdue invoice${kpis.overdue.count === 1 ? "" : "s"}`}
-          accent={kpis.overdue.count > 0}
+        <RevenueByClientCard
+          clients={topClients.map((c) => ({ name: c.name, amount: c.amount, share: c.share }))}
+          currency={selectedCurrency}
         />
       </div>
 
-      <div className="bg-white rounded-lg border border-gray-100 shadow-sm p-6 mb-6">
-        <h2 className="text-sm font-semibold text-gray-700 mb-2">Revenue, last 12 months</h2>
-        <p className="text-xs text-gray-500 mb-4">Paid invoices by payment date, {selectedCurrency}</p>
-        {hasAnyInvoices ? (hasPaidRevenue ? (
-          <div className="h-72 w-full min-w-0">
-            <RevenueChart data={chartData} currency={selectedCurrency} />
-          </div>
-        ) : (
-          <EmptyState title="No paid invoices yet" description="No payments recorded in the last 12 months." />
-        )) : (
+      {!hasAnyInvoices && (
+        <div className="mt-8 rounded-xl border border-[#E5E7EB] bg-white shadow-[0_1px_2px_rgba(0,0,0,0.03)] p-8 text-center">
           <EmptyState
             title={clientCount === 0 ? "Add a client first" : "Create your first invoice"}
-            description={clientCount === 0 ? "Add a client before you can create an invoice." : "Send an invoice to start tracking revenue."}
+            description={
+              clientCount === 0
+                ? "Add a client before you can create an invoice."
+                : "Send an invoice to start tracking revenue."
+            }
+            action={
+              <Link href={clientCount === 0 ? `/dashboard/${orgSlug}/clients/new` : `/dashboard/${orgSlug}/invoices/new`}>
+                <button className="inline-flex items-center gap-2 px-4 py-2 bg-[#111111] text-white rounded-xl text-sm font-medium hover:bg-[#262626]">
+                  {clientCount === 0 ? "Add a client first" : "Create your first invoice"}
+                </button>
+              </Link>
+            }
           />
-        )}
-        {truncated && (
-          <p className="mt-3 text-xs text-amber-700 bg-amber-50 p-3 rounded">
-            Showing partial data
-          </p>
-        )}
-      </div>
-
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
-        <StatCard label="Members" value={memberCount} hint="Team members in this org" />
-        <StatCard label="Pending invites" value={pendingCount} hint="AcceptedAt null, not expired" />
-        <StatCard label="Clients" value={clientCount} hint="Clients in this organization" />
-        <StatCard label="Invoices" value={invoiceCount} hint="All invoices in this org" />
-      </div>
-
-      <div className="bg-white rounded-lg border border-gray-100 shadow-sm p-6">
-        <h2 className="text-sm font-semibold text-gray-700 mb-4">Getting started</h2>
-        <ul className="space-y-3">
-          <li className="flex items-center gap-3">
-            <svg className="w-5 h-5 text-green-500" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
-            </svg>
-            <span className="text-sm text-gray-800">Create your organization</span>
-            <span className="ml-auto text-xs text-gray-600">Done</span>
-          </li>
-          {isOwner ? (
-            <li className="flex items-center gap-3">
-              <svg className="w-5 h-5 text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" />
-              </svg>
-              <a
-                href={`/dashboard/${orgSlug}/team`}
-                className={`text-sm ${isOwner ? "text-blue-600 hover:underline" : "text-gray-600"}`}
-              >
-                Invite a teammate
-              </a>
-              <span className="ml-auto text-xs text-gray-600">Owner only</span>
-            </li>
-          ) : (
-            <li className="flex items-center gap-3">
-              <svg className="w-5 h-5 text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" />
-              </svg>
-              <span className="text-sm text-gray-600">Invite a teammate</span>
-              <span className="ml-auto text-xs text-gray-600">Owner only</span>
-            </li>
-          )}
-          <li className="flex items-center gap-3">
-            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-            </svg>
-            <a
-              href={`/dashboard/${orgSlug}/clients/new`}
-              className={`text-sm ${clientCount > 0 ? "text-blue-600 hover:underline" : "text-gray-600"}`}
-            >
-              Add your first client
-            </a>
-            <span className="ml-auto text-xs text-gray-600">
-              {clientCount > 0 ? "Done" : "Not started"}
-            </span>
-          </li>
-          {isOwner && (
-            <li className="flex items-center gap-3">
-              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z" />
-              </svg>
-              <a
-                href={`/dashboard/${orgSlug}/settings`}
-                className={`text-sm text-blue-600 hover:underline`}
-              >
-                Add your business details
-              </a>
-              <span className="ml-auto text-xs text-gray-600">Not started</span>
-            </li>
-          )}
-        </ul>
-        <p className="mt-4 text-xs text-gray-500">
-          All counts are real and scoped to this organization ({org.name}).
+        </div>
+      )}
+      {truncated && (
+        <p className="mt-4 text-xs text-[#6B7280] bg-[#F3F4F6] border border-[#E5E7EB] p-3 rounded-xl">
+          Showing partial data
         </p>
-      </div>
+      )}
     </div>
   );
 }

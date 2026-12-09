@@ -4,7 +4,7 @@
 // Accessible "Mark as unpaid" confirmation dialog. OWNER only.
 
 import { useActionState, useRef, useEffect } from "react";
-import { SubmitButton } from "@/components/FormField";
+import { Button } from "@/components/ui/Button";
 import { revertPaidAction } from "./status-actions";
 
 interface RevertPaidDialogProps {
@@ -47,33 +47,33 @@ export function RevertPaidDialog({
         if (event.target === event.currentTarget) onClose();
       }}
     >
-      <div className="bg-white p-6 rounded-xl shadow-xl border border-gray-200 w-full max-w-md mx-4">
+      <div className="bg-white border border-[#E5E7EB] shadow-[0_1px_2px_rgba(0,0,0,0.03)] rounded-3xl p-6 w-full max-w-md mx-4">
         <div className="flex items-center justify-between mb-3">
-          <h3 className="text-lg font-bold text-gray-800" id="revert-paid-dialog-title">
+          <h3 className="font-display text-lg font-bold text-[#111111]" id="revert-paid-dialog-title">
             Mark as unpaid
           </h3>
-          <button type="button" onClick={onClose} className="text-gray-400 hover:text-gray-600">
+          <button type="button" onClick={onClose} className="text-[#111111]/40 hover:text-[#111111]/60">
             <span aria-hidden="true">×</span>
             <span className="sr-only">Close</span>
           </button>
         </div>
 
-        <p className="text-sm text-gray-500 mb-4">
-          Are you sure you want to mark <span className="font-medium">&quot;{invoiceNumber}&quot;</span> as unpaid? This moves it back to Sent and clears the payment date.
+        <p className="text-sm text-[#6B7280] mb-4">
+          Are you sure you want to mark <span className="font-medium text-[#111111]">&quot;{invoiceNumber}&quot;</span> as unpaid? This moves it back to Sent and clears the payment date.
         </p>
 
         {state?.error && (
-          <p className="text-sm text-red-600 mb-4">{state.message ?? "Failed to revert the invoice."}</p>
+          <p className="text-sm text-[#D97706] mb-4">{state.message ?? "Failed to revert the invoice."}</p>
         )}
 
         <form ref={formRef} action={revert} className="mt-4" onSubmit={(e) => e.preventDefault()}>
           <div className="flex justify-end gap-3">
-            <button type="button" onClick={onClose} disabled={isPending} className="px-4 py-2 text-gray-600 hover:bg-gray-100 rounded-md transition-colors">
+            <Button variant="glass" onClick={onClose} disabled={isPending}>
               Cancel
-            </button>
-            <SubmitButton loading={isPending}>
-              {isPending ? "Reverting..." : "Mark as unpaid"}
-            </SubmitButton>
+            </Button>
+            <Button variant="danger" loading={isPending} type="submit">
+              {isPending ? "Reverting…" : "Mark as unpaid"}
+            </Button>
           </div>
         </form>
       </div>

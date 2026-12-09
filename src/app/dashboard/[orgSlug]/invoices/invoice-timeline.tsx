@@ -43,29 +43,29 @@ export function InvoiceTimeline({ events, actorMap }: InvoiceTimelineProps) {
     (a, b) => b.createdAt.getTime() - a.createdAt.getTime()
   );
 
-  if (ordered.length === 0) {
-    return (
-      <div className="bg-white p-5 rounded-lg border border-gray-100 shadow-sm">
-        <h3 className="text-sm font-bold text-gray-800 mb-3">Activity</h3>
-        <p className="text-sm text-gray-500">No activity yet.</p>
-      </div>
-    );
-  }
+    if (ordered.length === 0) {
+      return (
+        <div className="rounded-xl border border-[#E5E7EB] bg-white shadow-[0_1px_2px_rgba(0,0,0,0.03)] p-5">
+          <h3 className="font-display text-sm font-bold text-[#111111] mb-3">Activity</h3>
+          <p className="text-sm text-[#6B7280]">No activity yet.</p>
+        </div>
+      );
+    }
 
   return (
-    <div className="bg-white p-5 rounded-lg border border-gray-100 shadow-sm">
-      <h3 className="text-sm font-bold text-gray-800 mb-3">Activity</h3>
+    <div className="rounded-xl border border-[#E5E7EB] bg-white shadow-[0_1px_2px_rgba(0,0,0,0.03)] p-5">
+      <h3 className="font-display text-sm font-bold text-[#111111] mb-3">Activity</h3>
       <div className="space-y-3">
         {ordered.map((event) => (
           <div key={event.id} className="flex gap-3 text-sm">
-            <span className="w-20 text-gray-500">
+            <span className="w-20 text-[#6B7280]">
               {new Date(event.createdAt).toLocaleDateString(undefined, {
                 month: "short",
                 day: "numeric",
                 year: "numeric",
               })}
             </span>
-            <span className="text-gray-800">{eventLabel(event, actorMap)}</span>
+            <span className="text-[#111111]">{eventLabel(event, actorMap)}</span>
           </div>
         ))}
       </div>

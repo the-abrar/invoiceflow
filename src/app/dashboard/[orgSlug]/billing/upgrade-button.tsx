@@ -5,7 +5,7 @@
 // No double submit while pending.
 
 import { useActionState } from "react";
-import { SubmitButton } from "@/components/SubmitButton";
+import { Button } from "@/components/ui/Button";
 import { startCheckoutAction } from "./actions";
 
 interface UpgradeToProButtonProps {
@@ -19,11 +19,11 @@ export function UpgradeToProButton({ orgSlug }: UpgradeToProButtonProps) {
   return (
     <form action={formAction} className="space-y-2">
       {state && !state.ok && state.message && (
-        <p className="text-sm text-red-600">{state.message}</p>
+        <p className="text-sm text-[#D97706]">{state.message}</p>
       )}
-      <SubmitButton loading={isPending} disabled={isPending}>
+      <Button variant="accent" loading={isPending} disabled={isPending} type="submit">
         Upgrade to Pro
-      </SubmitButton>
+      </Button>
     </form>
   );
 }

@@ -4,7 +4,7 @@
 // "Manage subscription" button: opens the Stripe Customer Portal.
 
 import { useActionState } from "react";
-import { SubmitButton } from "@/components/SubmitButton";
+import { Button } from "@/components/ui/Button";
 import { openPortalAction } from "./actions";
 
 interface ManagePortalButtonProps {
@@ -18,11 +18,11 @@ export function ManagePortalButton({ orgSlug }: ManagePortalButtonProps) {
   return (
     <form action={formAction} className="space-y-2">
       {state && !state.ok && state.message && (
-        <p className="text-sm text-red-600">{state.message}</p>
+        <p className="text-sm text-[#D97706]">{state.message}</p>
       )}
-      <SubmitButton loading={isPending} disabled={isPending}>
+      <Button variant="accent" loading={isPending} disabled={isPending} type="submit">
         Manage subscription
-      </SubmitButton>
+      </Button>
     </form>
   );
 }

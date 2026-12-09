@@ -5,7 +5,7 @@ import { getInvoicesForOrg } from "@/app/dashboard/[orgSlug]/invoices/loader";
 import { InvoiceDeleteDialog } from "@/app/dashboard/[orgSlug]/invoices/invoice-delete-dialog";
 import Forbidden from "@/components/Forbidden";
 import { PageHeader } from "@/components/PageHeader";
-import { SubmitButton } from "@/components/SubmitButton";
+import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/EmptyState";
 import Link from "next/link";
 import {
@@ -36,22 +36,22 @@ const STATUSES: { value: "all" | "draft" | "sent" | "paid" | "overdue"; label: s
   { value: "overdue", label: "Overdue" },
 ];
 
+const STATUS_VARIANT: Record<string, string> = {
+  PAID: "bg-[#DCFCE7] text-[#166534] border-[#86EFAC]",
+  SENT: "bg-[#F3F4F6] text-[#6B7280] border-[#E5E7EB]",
+  DRAFT: "bg-[#F3F4F6] text-[#6B7280] border-[#E5E7EB]",
+  OVERDUE: "bg-[#D97706]/20 text-[#9A3412] border-[#D97706]/30",
+  VOID: "bg-[#F3F4F6] text-[#6B7280] border-[#E5E7EB]",
+};
+
 export async function generateMetadata({ params }: PageProps): Promise<import("next").Metadata> {
   const { orgSlug } = await params;
   return { title: `Invoices - ${orgSlug} - InvoiceFlow` };
 }
 
 function statusBadge(status: string) {
-  const variant =
-    status === "OVERDUE"
-      ? "text-red-600 bg-red-50"
-      : status === "SENT"
-        ? "text-blue-600 bg-blue-50"
-        : status === "PAID"
-          ? "text-green-600 bg-green-50"
-          : "text-gray-600 bg-gray-50";
   return (
-    <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md text-xs font-medium ${variant}`}>
+    <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-xl text-xs font-medium border ${STATUS_VARIANT[status] ?? STATUS_VARIANT.DRAFT}`}>
       {status}
     </span>
   );
@@ -94,9 +94,6 @@ export default async function InvoicesPage({ params, searchParams }: PageProps) 
     dir,
   });
 
-  // Tab counts: one grouped query for stored statuses, plus a computed overdue
-  // count (SENT invoices whose due date is in the past). OVERDUE is never
-  // stored, so it is computed separately.
   const grouped = (await tenantDb(orgId).invoice.groupBy({
     by: ["status"],
     _count: { status: true },
@@ -136,7 +133,7 @@ export default async function InvoicesPage({ params, searchParams }: PageProps) 
   };
 
   return (
-    <div className="bg-slate-50 min-h-screen">
+    <div className="min-h-screen">
       <PageHeader
         title="Invoices"
         subtitle="Invoice management"
@@ -144,27 +141,27 @@ export default async function InvoicesPage({ params, searchParams }: PageProps) 
           clientCount === 0 ? (
             <Link
               href={`/dashboard/${orgSlug}/clients/new`}
-              className="pointer-events-none opacity-50 px-4 py-2 bg-gray-300 text-gray-500 rounded-md transition-colors"
+              className="pointer-events-none opacity-50 px-4 py-2 text-[#111111]/50 rounded-xl border border-[#E5E7EB] bg-white text-sm transition-colors"
               title="Add a client before creating an invoice"
             >
               New invoice
             </Link>
           ) : (
             <Link href={`/dashboard/${orgSlug}/invoices/new`}>
-              <SubmitButton>New invoice</SubmitButton>
+              <Button variant="primary">New invoice</Button>
             </Link>
           )
         }
       />
 
       {flashCreated && (
-        <div className="max-w-2xl mb-4 bg-green-50 border border-green-200 text-green-800 rounded-md p-3 text-sm">
+        <div className="max-w-2xl mb-4 rounded-xl bg-[#DCFCE7] border border-[#86EFAC] text-[#166534] p-3 text-sm">
           Invoice created.
         </div>
       )}
 
       {isFree && usage.limit != null && usage.used > 0 && (
-        <div className="max-w-2xl mb-4 bg-blue-50 border border-blue-200 text-blue-800 rounded-md p-3 text-sm">
+        <div className="max-w-2xl mb-4 rounded-xl bg-[#DCFCE7] border border-[#86EFAC] text-[#166534] p-3 text-sm">
           {usage.used} of {usage.limit} invoices used this month {usage.allowed ? "" : "(limit reached)"}.
         </div>
       )}
@@ -174,28 +171,30 @@ export default async function InvoicesPage({ params, searchParams }: PageProps) 
         <input
           name="q"
           defaultValue={q}
-          className="flex-1 px-3 py-2 border border-gray-300 rounded-md focus:ring-blue-500 focus:outline-none"
+          className="w-full md:flex-1 min-h-[42px] rounded-xl bg-white border-[#E5E7EB] px-3.5 py-2.5 text-sm text-[#111111] placeholder:text-[#9CA3AF] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#22C55E]/50 focus:border-[#22C55E] transition-all"
           aria-label="Search by invoice number or client name"
         />
-        <button type="submit" className="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 transition-colors">
+        <Button variant="primary" type="submit">
           Search
-        </button>
+        </Button>
         {q && (
-          <Link href={pageUrl(1)} className="px-4 py-2 text-gray-600 hover:bg-gray-100 rounded-md transition-colors">
+          <Link href={pageUrl(1)} className="px-4 py-2 text-[#6B7280] rounded-xl border border-[#E5E7EB] bg-white text-sm hover:bg-[#F3F4F6] transition-all">
             Clear search
           </Link>
         )}
       </form>
 
-      <div className="flex gap-2 overflow-x-auto mb-6">
+      <div className="flex gap-2 overflow-x-auto mb-8">
         {STATUSES.map((tab) => {
           const active = status === tab.value;
           return (
             <Link
               key={tab.value}
               href={pageUrl(1, sort, dir, tab.value)}
-              className={`px-3 py-1.5 rounded-md text-sm font-medium transition-colors ${
-                active ? "bg-blue-600 text-white" : "bg-white border border-gray-300 text-gray-600 hover:bg-gray-100"
+              className={`px-3 py-1.5 rounded-xl text-sm font-medium transition-all ${
+                active
+                  ? "bg-[#111111] text-white shadow-xs"
+                  : "text-[#6B7280] border border-[#E5E7EB] hover:bg-[#F3F4F6] hover:text-[#111111]"
               }`}
             >
               {tab.label} ({tabCount(tab.value)})
@@ -218,47 +217,47 @@ export default async function InvoicesPage({ params, searchParams }: PageProps) 
             <Link
               href={clientCount === 0 ? `/dashboard/${orgSlug}/clients/new` : `/dashboard/${orgSlug}/invoices/new`}
             >
-              <SubmitButton>{clientCount === 0 ? "Add a client first" : "Create your first invoice"}</SubmitButton>
+              <Button variant="primary">{clientCount === 0 ? "Add a client first" : "Create your first invoice"}</Button>
             </Link>
           }
         />
       ) : (
         <>
-          <div className="min-w-0 overflow-x-auto">
-            <table className="w-full text-left text-sm text-gray-700 min-w-full">
+          <div className="rounded-xl border border-[#E5E7EB] bg-white shadow-[0_1px_2px_rgba(0,0,0,0.03)] overflow-hidden">
+            <table className="w-full text-left text-sm text-[#111111] min-w-full border-collapse">
               <thead>
-                <tr className="bg-gray-50 border-b border-gray-200">
-                  <th scope="col" aria-sort={sort === "number" ? (dir === "asc" ? "ascending" : "descending") : undefined} className="px-4 py-3 text-gray-600 font-medium">
+                <tr className="bg-[#F3F4F6] border-b border-[#F3F4F6]">
+                  <th scope="col" aria-sort={sort === "number" ? (dir === "asc" ? "ascending" : "descending") : undefined} className="px-4 py-3 text-xs uppercase tracking-wider text-[#6B7280] font-medium">
                     <Link
                       href={pageUrl(1, "number", toggleDir("number"))}
-                      className="flex items-center gap-1 text-blue-600 hover:underline"
+                      className="flex items-center gap-1 text-[#16A34A] hover:underline"
                     >
                       Number
                       {sort === "number" ? (dir === "asc" ? " ↑" : " ↓") : ""}
                     </Link>
                   </th>
-                  <th scope="col" className="px-4 py-3 text-gray-600 font-medium">Client</th>
-                  <th scope="col" aria-sort={sort === "issue" ? (dir === "asc" ? "ascending" : "descending") : undefined} className="px-4 py-3 text-gray-600 font-medium">
+                  <th scope="col" className="px-4 py-3 text-xs uppercase tracking-wider text-[#6B7280] font-medium">Client</th>
+                  <th scope="col" aria-sort={sort === "issue" ? (dir === "asc" ? "ascending" : "descending") : undefined} className="px-4 py-3 text-xs uppercase tracking-wider text-[#6B7280] font-medium">
                     <Link
                       href={pageUrl(1, "issue", toggleDir("issue"))}
-                      className="flex items-center gap-1 text-blue-600 hover:underline"
+                      className="flex items-center gap-1 text-[#16A34A] hover:underline"
                     >
                       Issue date
                       {sort === "issue" ? (dir === "asc" ? " ↑" : " ↓") : ""}
                     </Link>
                   </th>
-                  <th scope="col" aria-sort={sort === "due" ? (dir === "asc" ? "ascending" : "descending") : undefined} className="px-4 py-3 text-gray-600 font-medium">
+                  <th scope="col" aria-sort={sort === "due" ? (dir === "asc" ? "ascending" : "descending") : undefined} className="px-4 py-3 text-xs uppercase tracking-wider text-[#6B7280] font-medium">
                     <Link
                       href={pageUrl(1, "due", toggleDir("due"))}
-                      className="flex items-center gap-1 text-blue-600 hover:underline"
+                      className="flex items-center gap-1 text-[#16A34A] hover:underline"
                     >
                       Due date
                       {sort === "due" ? (dir === "asc" ? " ↑" : " ↓") : ""}
                     </Link>
                   </th>
-                  <th scope="col" className="px-4 py-3 text-gray-600 font-medium">Status</th>
-                  <th scope="col" className="px-4 py-3 text-gray-600 font-medium text-right">Total</th>
-                  <th scope="col" className="px-4 py-3 text-gray-600 font-medium">Actions</th>
+                  <th scope="col" className="px-4 py-3 text-xs uppercase tracking-wider text-[#6B7280] font-medium">Status</th>
+                  <th scope="col" className="px-4 py-3 text-xs uppercase tracking-wider text-[#6B7280] font-medium text-right">Total</th>
+                  <th scope="col" className="px-4 py-3 text-xs uppercase tracking-wider text-[#6B7280] font-medium">Actions</th>
                 </tr>
               </thead>
               <tbody>
@@ -269,11 +268,11 @@ export default async function InvoicesPage({ params, searchParams }: PageProps) 
                   );
                   const statusLabel = displayStatus({ status: invoice.status, dueDate: invoice.dueDate });
                   return (
-                    <tr key={invoice.id} className="bg-white border-b border-gray-100 hover:bg-gray-50">
+                    <tr key={invoice.id} className="border-b border-[#F3F4F6] hover:bg-[#F9FAFB] transition-colors">
                       <td className="px-4 py-3 font-medium">
                         <Link
                           href={`/dashboard/${orgSlug}/invoices/${invoice.id}`}
-                          className="text-blue-600 hover:underline"
+                          className="text-[#16A34A] hover:underline"
                         >
                           {formatInvoiceNumber(invoice.number)}
                         </Link>
@@ -282,29 +281,29 @@ export default async function InvoicesPage({ params, searchParams }: PageProps) 
                         {invoice.client ? (
                           <div>
                             <div className="font-medium">{invoice.client.name}</div>
-                            <div className="text-xs text-gray-500">{invoice.client.email}</div>
+                            <div className="text-xs text-[#6B7280]">{invoice.client.email}</div>
                           </div>
                         ) : (
-                          <span className="text-gray-400">—</span>
+                          <span className="text-[#9CA3AF]">—</span>
                         )}
                       </td>
                       <td className="px-4 py-3">{new Date(invoice.issueDate).toLocaleDateString()}</td>
                       <td className="px-4 py-3">{new Date(invoice.dueDate).toLocaleDateString()}</td>
                       <td className="px-4 py-3">{statusBadge(statusLabel)}</td>
-                      <td className="px-4 py-3 text-right font-medium">
+                      <td className="px-4 py-3 text-right font-medium tabular-nums">
                         {formatMoney(totals.total, invoice.currency as "GBP" | "USD" | "EUR")}
                       </td>
                       <td className="px-4 py-3">
                         <Link
                           href={`/dashboard/${orgSlug}/invoices/${invoice.id}`}
-                          className="text-blue-600 hover:underline text-sm block"
+                          className="text-[#16A34A] hover:underline text-sm block"
                         >
                           View
                         </Link>
                         <a
                           href={`/dashboard/${orgSlug}/invoices/${invoice.id}/pdf`}
                           download
-                          className="text-blue-600 hover:underline text-sm block mt-1"
+                          className="text-[#16A34A] hover:underline text-sm block mt-1"
                           aria-label={`Download PDF for ${formatInvoiceNumber(invoice.number)}`}
                         >
                           PDF
@@ -312,7 +311,7 @@ export default async function InvoicesPage({ params, searchParams }: PageProps) 
                         {invoice.status === "DRAFT" && canWrite && (
                           <Link
                             href={`/dashboard/${orgSlug}/invoices/${invoice.id}/edit`}
-                            className="text-gray-600 hover:underline text-sm block mt-1"
+                            className="text-[#6B7280] hover:underline text-sm block mt-1"
                           >
                             Edit
                           </Link>
@@ -334,14 +333,14 @@ export default async function InvoicesPage({ params, searchParams }: PageProps) 
           </div>
 
           <div className="mt-4 flex flex-col md:flex-row md:items-center justify-between gap-3 text-sm">
-            <p className="text-gray-600">
+            <p className="text-[#6B7280]">
               Showing {from}-{to} of {total}
             </p>
             <div className="flex gap-2">
               {safePage > 1 && (
                 <Link
                   href={pageUrl(safePage - 1)}
-                  className="px-3 py-1.5 border border-gray-300 rounded-md text-gray-600 hover:bg-gray-100 transition-colors"
+                  className="px-3.5 py-2 rounded-xl text-[#111111] border border-[#E5E7EB] bg-white text-sm hover:bg-[#F3F4F6] transition-all"
                 >
                   Previous
                 </Link>
@@ -349,7 +348,7 @@ export default async function InvoicesPage({ params, searchParams }: PageProps) 
               {safePage < pageCount && (
                 <Link
                   href={pageUrl(safePage + 1)}
-                  className="px-3 py-1.5 border border-gray-300 rounded-md text-gray-600 hover:bg-gray-100 transition-colors"
+                  className="px-3.5 py-2 rounded-xl text-[#111111] border border-[#E5E7EB] bg-white text-sm hover:bg-[#F3F4F6] transition-all"
                 >
                   Next
                 </Link>

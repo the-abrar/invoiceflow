@@ -51,11 +51,11 @@ export function InvoiceLineItems({
   );
 
   return (
-    <div className="border border-gray-200 rounded-lg p-4 mb-6">
-      <h3 className="text-sm font-bold text-gray-800 mb-3">Line items</h3>
+    <div className="border border-[#E5E7EB] rounded-xl p-4 mb-6 bg-white shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
+      <h3 className="font-display text-sm font-bold text-[#111111] mb-3">Line items</h3>
       <div className="space-y-2">
         {items.map((it, index) => (
-          <div key={it.id} className="flex flex-col sm:flex-row gap-2 items-end bg-gray-50 p-3 rounded-md">
+          <div key={it.id} className="flex flex-col sm:flex-row gap-2 items-end rounded-xl bg-[#F3F4F6] border border-[#E5E7EB] p-3">
             <FormField
               id={`items.${index}.description`}
               label="Description"
@@ -92,14 +92,14 @@ export function InvoiceLineItems({
               className="w-full md:w-32"
               onKeyDown={(e) => e.key === "Enter" && e.preventDefault()}
             />
-            <span className="md:w-20 text-right text-sm text-gray-600 font-mono">
+            <span className="md:w-20 text-right text-sm text-[#6B7280]">
               {formatMoney(lineTotalMinor(it), currency)}
             </span>
             <button
               type="button"
               onClick={() => onRemove(it.id)}
               disabled={items.length <= 1 || isPending}
-              className="text-red-600 hover:underline text-sm"
+              className="text-xs text-[#D97706] hover:underline font-medium disabled:opacity-60 disabled:pointer-events-none"
               aria-label={`Remove line item ${index + 1}`}
             >
               Remove
@@ -110,7 +110,7 @@ export function InvoiceLineItems({
           type="button"
           onClick={onAdd}
           disabled={items.length >= 50 || isPending}
-          className="text-blue-600 hover:underline text-sm mt-2"
+          className="text-xs text-[#16A34A] hover:text-[#7A965A] font-medium mt-2 disabled:opacity-60 disabled:pointer-events-none"
         >
           + Add line item
         </button>

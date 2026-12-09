@@ -23,7 +23,8 @@ import {
   parsePercentToBps,
   toDateInputValue,
 } from "@/lib/money";
-import { FormField, SubmitButton } from "@/components/FormField";
+import { FormField } from "@/components/FormField";
+import { Button } from "@/components/ui/Button";
 import { UpgradeModal } from "@/components/UpgradeModal";
 import { InvoiceLineItems } from "@/app/dashboard/[orgSlug]/invoices/invoice-line-items";
 import { createInvoiceAction, updateInvoiceAction } from "./actions";
@@ -180,25 +181,25 @@ export function InvoiceForm({
   return (
     <>
       {atLimit && (
-        <div className="mb-4 bg-amber-50 border border-amber-200 text-amber-800 rounded-md p-3 text-sm">
+        <div className="mb-4 rounded-xl bg-[#D97706]/10 border border-[#D97706]/30 text-[#9A3412] p-3 text-sm">
           {limitHint} Upgrade to Pro to create more invoices.
         </div>
       )}
-      <form onSubmit={handleSubmit} className="space-y-4 bg-white p-6 rounded-lg border border-gray-100 shadow-sm">
-      <h2 className="text-lg font-bold text-gray-800">{mode === "create" ? "New invoice" : "Edit invoice"}</h2>
+      <form onSubmit={handleSubmit} className="space-y-4 rounded-xl border border-[#E5E7EB] bg-white shadow-[0_1px_2px_rgba(0,0,0,0.03)] p-6">
+      <h2 className="font-display text-lg font-bold tracking-tight text-[#111111]">{mode === "create" ? "New invoice" : "Edit invoice"}</h2>
 
       {state?.ok && state?.message && (
-        <p className="text-sm text-green-600">{state.message}</p>
+        <p className="text-sm text-[#166534]">{state.message}</p>
       )}
       {state?.fieldErrors?.form && (
-        <div className="bg-red-50 border border-red-200 text-red-800 rounded-md p-4">
+        <div className="rounded-xl bg-[#D97706]/10 border border-[#D97706]/30 text-[#9A3412] p-4">
           <p className="text-sm">{state.fieldErrors.form.join(" ")}</p>
         </div>
       )}
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
         <div className="mb-4">
-          <label htmlFor="clientId" className="block text-sm font-medium text-gray-700 mb-1">
+          <label htmlFor="clientId" className="block text-sm font-medium text-foreground mb-1">
             Client
           </label>
           <select
@@ -206,9 +207,9 @@ export function InvoiceForm({
             name="clientId"
             value={clientId}
             onChange={(e) => setClientId(e.target.value)}
-            className={`w-full px-3 py-2 border rounded-md ${
-              fieldError("clientId")?.length ? "border-red-500 focus:ring-red-500" : "border-gray-300 focus:ring-blue-500"
-            } focus:outline-none focus:ring-1 transition-colors`}
+            className={`w-full min-h-[42px] rounded-xl bg-white border-[#E5E7EB] px-3.5 py-2.5 text-sm text-[#111111] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#22C55E]/50 focus:border-[#22C55E] transition-all ${
+              fieldError("clientId")?.length ? "border-red-500 focus:ring-red-500/50 focus:border-red-500" : ""
+            }`}
           >
             <option value="">Select a client</option>
             {clients.map((c) => (
@@ -224,7 +225,7 @@ export function InvoiceForm({
           )}
         </div>
         <div className="mb-4">
-          <label htmlFor="currency" className="block text-sm font-medium text-gray-700 mb-1">
+          <label htmlFor="currency" className="block text-sm font-medium text-foreground mb-1">
             Currency
           </label>
           <select
@@ -232,9 +233,9 @@ export function InvoiceForm({
             name="currency"
             value={currency}
             onChange={(e) => setCurrency(e.target.value as Currency)}
-            className={`w-full px-3 py-2 border rounded-md ${
-              fieldError("currency")?.length ? "border-red-500 focus:ring-red-500" : "border-gray-300 focus:ring-blue-500"
-            } focus:outline-none focus:ring-1 transition-colors`}
+            className={`w-full min-h-[42px] rounded-xl bg-white border-[#E5E7EB] px-3.5 py-2.5 text-sm text-[#111111] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#22C55E]/50 focus:border-[#22C55E] transition-all ${
+              fieldError("currency")?.length ? "border-red-500 focus:ring-red-500/50 focus:border-red-500" : ""
+            }`}
           >
             {CURRENCIES.map((c) => (
               <option key={c} value={c}>
@@ -258,21 +259,23 @@ export function InvoiceForm({
           autoComplete="off"
           placeholder="20"
         >
-          <div className="flex gap-2 mt-1">
-            {[0, 5, 20].map((pct) => (
-              <button
-                key={pct}
-                type="button"
-                onClick={() => setVatBpsStr(String(pct))}
-                disabled={isPending}
-                className={`px-2 py-1 text-xs border rounded-md transition-colors ${
-                  vatBpsStr === String(pct) ? "bg-blue-100 text-blue-700 border-blue-300" : "bg-white border-gray-300 text-gray-600 hover:bg-gray-50"
-                }`}
-              >
-                {pct}%
-              </button>
-            ))}
-            <span className="text-xs text-gray-500 self-center">basis points on subtotal</span>
+            <div className="flex gap-2 mt-1">
+              {[0, 5, 20].map((pct) => (
+                <button
+                  key={pct}
+                  type="button"
+                  onClick={() => setVatBpsStr(String(pct))}
+                  disabled={isPending}
+                  className={`px-2.5 py-1 text-xs rounded-xl transition-all ${
+                    vatBpsStr === String(pct)
+                      ? "bg-[#22C55E] text-[#111111] font-medium shadow-sm"
+                      : "bg-[#F3F4F6] text-[#111111] border border-[#E5E7EB] hover:bg-[#F3F4F6] hover:text-[#111111]"
+                  }`}
+                >
+                  {pct}%
+                </button>
+              ))}
+            <span className="text-xs text-foreground/50 self-center">basis points on subtotal</span>
           </div>
         </FormField>
       </div>
@@ -302,9 +305,9 @@ export function InvoiceForm({
       </div>
 
       <div className="mb-4">
-        <label className="block text-sm font-medium text-gray-700 mb-2">Payment terms</label>
+        <label className="block text-sm font-medium text-foreground mb-2">Payment terms</label>
         <div className="flex gap-2">
-          <button type="button" onClick={() => setDueDateFromTerms(null)} disabled={isPending} className="px-3 py-1.5 text-xs border rounded-md transition-colors">
+          <button type="button" onClick={() => setDueDateFromTerms(null)} disabled={isPending} className="px-3.5 py-2 text-xs rounded-xl border border-[#E5E7EB] text-[#111111] bg-[#F3F4F6] transition-all disabled:opacity-60 disabled:pointer-events-none">
             Due on receipt
           </button>
           {[7, 14, 30].map((days) => (
@@ -313,13 +316,13 @@ export function InvoiceForm({
               type="button"
               onClick={() => setDueDateFromTerms(days)}
               disabled={isPending}
-              className="px-3 py-1.5 text-xs border rounded-md transition-colors"
+              className="px-3.5 py-2 text-xs rounded-xl border border-[#E5E7EB] text-[#111111] bg-[#F3F4F6] transition-all disabled:opacity-60 disabled:pointer-events-none"
             >
               {days} days
             </button>
           ))}
         </div>
-        <p className="text-xs text-gray-500 mt-1">Sets the due date relative to the issue date.</p>
+        <p className="text-xs text-foreground/50 mt-1">Sets the due date relative to the issue date.</p>
       </div>
 
       <InvoiceLineItems
@@ -344,21 +347,21 @@ export function InvoiceForm({
         className="h-32"
       />
 
-      <div className="bg-gray-50 p-4 rounded-lg border border-gray-100">
-        <h3 className="text-sm font-bold text-gray-800 mb-2">Totals (preview; the server recalculates)</h3>
+      <div className="rounded-xl border border-[#E5E7EB] bg-white p-4">
+        <h3 className="font-display text-sm font-bold text-[#111111] mb-2">Totals (preview; the server recalculates)</h3>
         <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-sm">
-          <dt className="text-gray-500">Subtotal</dt>
-          <dd className="text-right font-medium">{formatMoney(totals.subtotal, currency)}</dd>
-          <dt className="text-gray-500">VAT ({formatBps(vatResult.ok ? vatResult.bps : 0)})</dt>
-          <dd className="text-right font-medium">{formatMoney(totals.vat, currency)}</dd>
-          <dt className="text-gray-500">Total</dt>
-          <dd className="text-right font-bold">{formatMoney(totals.total, currency)}</dd>
+          <dt className="text-[#6B7280]">Subtotal</dt>
+          <dd className="text-right font-medium text-[#111111]">{formatMoney(totals.subtotal, currency)}</dd>
+          <dt className="text-[#6B7280]">VAT ({formatBps(vatResult.ok ? vatResult.bps : 0)})</dt>
+          <dd className="text-right font-medium text-[#111111]">{formatMoney(totals.vat, currency)}</dd>
+          <dt className="text-[#6B7280]">Total</dt>
+          <dd className="text-right font-bold text-[#111111]">{formatMoney(totals.total, currency)}</dd>
         </dl>
       </div>
 
-      <SubmitButton loading={isPending} disabled={isPending || atLimit}>
+      <Button variant="accent" loading={isPending} disabled={isPending || atLimit} type="submit">
         {mode === "create" ? "Create invoice" : "Update invoice"}
-      </SubmitButton>
+      </Button>
     </form>
 
     {isCreate && isFree && modalOpen && (

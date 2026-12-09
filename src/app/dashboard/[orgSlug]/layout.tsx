@@ -1,10 +1,11 @@
-import Link from "next/link";
 import { requireOrgPage, getUserOrgs } from "@/lib/tenant";
 import Forbidden from "@/components/Forbidden";
 import WorkspaceSwitcher from "@/components/WorkspaceSwitcher";
 import { logoutAction } from "@/app/(auth)/actions";
+import { exitDemoFormAction } from "@/app/demo/actions";
 import { MobileMenu } from "@/components/MobileMenu";
-import { resetDemoFormAction } from "@/app/demo/actions";
+import { ResetDemoButton } from "@/components/reset-demo-button";
+import { DashboardSidebar } from "@/components/DashboardSidebar";
 import type { Metadata } from "next";
 
 export async function generateMetadata({ params }: LayoutProps): Promise<Metadata> {
@@ -86,15 +87,9 @@ function BillingIcon() {
 function SettingsIcon() {
   return (
     <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.066 2.573c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.573 1.066c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.066-2.573c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37zm9.75 4.39l-3.33 3.33a1 1 0 01-1.414 0l-3.33-3.33a1 1 0 011.414-1.414l.087.087zm-7.5 0l-.087.087 3.33 3.33a1 1 0 001.414 0l3.33-3.33a1 1 0 00-1.414-1.414l-.087-.087zm-3.33 3.33a1 1 0 01-1.414 0l-3.33 3.33a1 1 0 01-1.414 0l-3.33-3.33a1 1 0 011.414-1.414l3.33 3.33 3.33-3.33a1 1 0 011.414 0z" />
+      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.066 2.573c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.573 1.066c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.066-2.573c-1.756-.426-1.756-2.924 0 3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37zm9.75 4.39l-3.33 3.33a1 1 0 01-1.414 0l-3.33-3.33a1 1 0 011.414-1.414l.087.087zm-7.5 0l-.087.087 3.33 3.33a1 1 0 001.414 0l3.33-3.33a1 1 0 00-1.414-1.414l-.087-.087zm-3.33 3.33a1 1 0 01-1.414 0l-3.33 3.33a1 1 0 01-1.414 0l-3.33-3.33a1 1 0 011.414 0z" />
     </svg>
   );
-}
-
-function demoHoursRemaining(demoExpiresAt: Date | null): number {
-  if (!demoExpiresAt) return 0;
-  const ms = demoExpiresAt.getTime() - Date.now();
-  return Math.max(0, Math.ceil(ms / (60 * 60 * 1000)));
 }
 
 export default async function OrgLayout({ children, params }: LayoutProps) {
@@ -112,17 +107,17 @@ export default async function OrgLayout({ children, params }: LayoutProps) {
   const links = makeLinks(orgSlug, isOwner);
 
   return (
-    <div className="min-h-screen bg-slate-50">
-      {/* Mobile top bar */}
-      <div className="md:hidden bg-white border-b border-gray-200 px-4 py-3 z-20">
+    <div className="min-h-screen">
+      {/* Mobile top bar: crisp */}
+      <div className="md:hidden bg-white border-b border-[#E5E7EB] px-4 py-3 z-20">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-full bg-blue-100 flex items-center justify-center text-blue-700 font-medium text-sm">
+            <div className="w-8 h-8 rounded-full bg-[#F3F4F6] flex items-center justify-center text-[#166534] font-medium text-sm">
               {org.name.charAt(0).toUpperCase()}
             </div>
             <div>
-              <div className="font-semibold text-gray-800 text-sm">{org.name}</div>
-              <div className="text-xs text-gray-500">{org.slug}</div>
+              <div className="font-display font-semibold text-[#111111] text-sm">{org.name}</div>
+              <div className="text-xs text-[#6B7280]">{org.slug}</div>
             </div>
           </div>
           <MobileMenu orgs={orgs} currentSlug={org.slug} />
@@ -130,65 +125,39 @@ export default async function OrgLayout({ children, params }: LayoutProps) {
       </div>
 
       {org.isDemo && (
-        <div className="bg-amber-50 border border-amber-200 px-4 py-3">
+        <div className="bg-[#22C55E]/10 border-b border-[#E5E7EB] text-[#111111] px-4 py-3">
           <div className="max-w-6xl mx-auto flex items-center justify-between gap-3 text-sm">
-            <p className="text-amber-800 flex items-center gap-2">
-              <span className="font-semibold">Demo workspace with fake data.</span>
-              Resets in {demoHoursRemaining(org.demoExpiresAt)} hours.
+            <p className="font-medium flex items-center gap-2">
+              Live Interactive Demo — Exploring sample workspace data (auto-expires in 24h).
             </p>
             <div className="flex items-center gap-2">
               {isOwner && (
-                <form action={resetDemoFormAction}>
-                  <input type="hidden" name="orgSlug" value={org.slug} />
-                  <button
-                    type="submit"
-                    className="px-3 py-1.5 text-amber-700 font-medium bg-amber-100 rounded hover:bg-amber-200 transition-colors"
-                  >
-                    Reset demo data
-                  </button>
-                </form>
+                <ResetDemoButton orgSlug={org.slug} />
               )}
-              <a
-                href="/register"
-                className="px-3 py-1.5 text-amber-700 font-medium underline hover:text-amber-900"
-              >
-                Sign up for real
-              </a>
+              <form action={exitDemoFormAction}>
+                <button
+                  type="submit"
+                  className="px-3.5 py-2.5 text-[#111111] font-medium bg-[#F3F4F6] border border-[#E5E7EB] rounded-xl hover:bg-[#F3F4F6] transition-colors"
+                >
+                  Exit Demo / Create Real Account
+                </button>
+              </form>
             </div>
           </div>
         </div>
       )}
 
-      <aside className="hidden lg:fixed lg:inset-y-0 lg:left-0 lg:flex lg:flex-col lg:w-64 lg:bg-white lg:border-r lg:border-gray-200 lg:z-20">
-        <div className="p-4 border-b border-gray-200">
+      <aside className="hidden lg:fixed lg:inset-y-0 lg:left-0 lg:flex lg:flex-col lg:w-64 lg:bg-white lg:border-r lg:border-[#E5E7EB] lg:shadow-[0_1px_2px_rgba(0,0,0,0.03)] lg:z-20">
+        <div className="p-4 border-b border-[#E5E7EB]">
           <WorkspaceSwitcher orgs={orgs} currentSlug={org.slug} />
         </div>
-        <nav className="flex-1 px-4 space-y-1">
-          {links.map((link) => {
-            const isActive = link.name === "Overview";
-            return (
-              <Link
-                key={link.name}
-                href={link.href}
-                className={`flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
-                  isActive
-                    ? "bg-blue-50 text-blue-700"
-                    : "text-gray-600 hover:bg-gray-100 hover:text-gray-900"
-                }`}
-                aria-current={isActive ? "page" : undefined}
-              >
-                {link.icon}
-                <span>{link.name}</span>
-              </Link>
-            );
-          })}
-        </nav>
-        <div className="p-4 border-t border-gray-200">
+        <DashboardSidebar links={links} />
+        <div className="p-4 border-t border-[#E5E7EB]">
           <div className="space-y-2">
-            <div className="text-xs text-gray-500 uppercase tracking-wider font-semibold mb-2">Account</div>
+             <div className="text-xs text-[#6B7280] uppercase tracking-wider font-semibold mb-2">Account</div>
             <button
               formAction={logoutAction}
-              className="w-full flex items-center gap-3 px-3 py-2.5 text-sm text-red-600 rounded-lg hover:bg-red-50 transition-colors"
+              className="w-full flex items-center gap-3 px-3.5 py-2.5 text-sm text-red-700 rounded-xl border border-red-500/20 bg-red-500/10 hover:bg-red-500/20 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500/30"
             >
               <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />

@@ -4,7 +4,7 @@ import { useActionState, useState } from "react";
 import type { ActionState } from "./actions";
 import { updateOrgNameAction } from "./actions";
 import { FormField } from "@/components/FormField";
-import { SubmitButton } from "@/components/SubmitButton";
+import { Button } from "@/components/ui/Button";
 
 interface OrgNameFormProps {
   orgSlug: string;
@@ -32,9 +32,9 @@ export function OrgNameForm({ orgSlug, isOwner, defaultName }: OrgNameFormProps)
         required
         disabled={!isOwner}
       />
-      <SubmitButton loading={isPending} disabled={!isOwner}>
+      <Button loading={isPending} disabled={!isOwner} variant={isOwner ? "accent" : "glass"} type="submit">
         {isOwner ? "Save" : "Read-only (owner only)"}
-      </SubmitButton>
+      </Button>
       {state.error && (
         <span className="text-xs text-red-600">{state.error}</span>
       )}
