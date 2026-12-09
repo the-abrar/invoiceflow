@@ -1,26 +1,85 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --background: #F5F5F7;
+  --foreground: #111111;
 }
 
-@theme inline {
+@theme {
+  --font-sans: var(--font-red-hat-text);
+  --font-display: var(--font-red-hat-display);
+
+  /* Crisp bento design system palette */
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-card: #FFFFFF;
+  --color-border: #E5E7EB;
+  --color-border-muted: #F3F4F6;
+  --color-hover-bg: #F9FAFB;
+
+  /* Primary brand accent: fresh emerald + obsidian black + muted slate */
+  --color-emerald: #22C55E;
+  --color-emerald-hover: #16A34A;
+  --color-emerald-tint: #DCFCE7;
+  --color-charcoal: #111111;
+  --color-charcoal-hover: #262626;
+  --color-secondary-text: #6B7280;
+  --color-muted-text: #9CA3AF;
+  --color-slate: #9CA3AF;
+
+  /* Deprecated warm/sage palette retained for any remaining references */
+  --color-sage: #22C55E;
+  --color-sage-hover: #16A34A;
+  --color-sage-deep: #14532D;
+  --color-sage-light: #86EFAC;
+  --color-sage-tint: #DCFCE7;
+  --color-sage-tint-soft: #D1FAE5;
+  --color-warm-stone: #F9FAFB;
+
+  /* Crisp surface tokens (replacing glass) */
+  --color-card-bg: #FFFFFF;
+  --color-card-border: #E5E7EB;
+  --color-card-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+@layer base {
+  button,
+  [role="button"] {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 40px;
+    padding-inline: 1.25rem;
+    padding-block: 0.625rem;
+    border-radius: 0.75rem;
+    font-size: 0.875rem;
+    font-weight: 500;
+    white-space: nowrap;
+    line-height: 1.25;
+    transition: all 0.2s ease;
+    cursor: pointer;
+    border: none;
+    background: none;
+    color: inherit;
+    font-family: inherit;
+  }
+  button:disabled,
+  [role="button"][aria-disabled="true"] {
+    opacity: 0.5;
+    cursor: not-allowed;
+    pointer-events: none;
+  }
+  input,
+  select,
+  textarea {
+    font-family: inherit;
+    font-size: inherit;
   }
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-sans);
+  color-scheme: light;
 }
