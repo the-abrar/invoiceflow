@@ -57,8 +57,6 @@ const mockedSendInvoiceEmail = vi.mocked(sendInvoiceEmail);
 const mockedSendInviteEmail = vi.mocked(sendInviteEmail);
 const mockedGetStripe = vi.mocked(getStripe);
 
-let lastRedirectUrl: string | null = null;
-
 const createdOrgIds: string[] = [];
 const createdUserIds: string[] = [];
 
@@ -75,9 +73,7 @@ async function startDemo(ip = "1.2.3.4"): Promise<{ orgSlug: string; orgId: stri
   demoMaxActive = "30";
   setIp(ip);
   mockedSignIn.mockResolvedValue({ ok: true, url: "/dashboard/demo-org" });
-  lastRedirectUrl = null;
-  mockedRedirect.mockImplementation((url: string) => {
-    lastRedirectUrl = url;
+  mockedRedirect.mockImplementation(() => {
     throw new Error("NEXT_REDIRECT");
   });
   try {
@@ -122,16 +118,16 @@ async function cleanup() {
   }
   createdOrgIds.length = 0;
   createdUserIds.length = 0;
-  lastRedirectUrl = null;
 }
 
-beforeEach(() => {
-  process.env.DEMO_ENABLED = "true";
-  process.env.DEMO_MAX_ACTIVE = "30";
-  process.env.DEMO_TTL_HOURS = "24";
-  resetRateLimiter();
-  vi.clearAllMocks();
-  mockedSignIn.mockResolvedValue({ ok: true, url: "/dashboard/demo-org" });
+  beforeEach(() => {
+    process.env.DEMO_ENABLED = "true";
+    process.env.DEMO_MAX_ACTIVE = "30";
+    process.env.DEMO_TTL_HOURS = "24";
+    resetRateLimiter();
+    vi.clearAllMocks();
+    mockSession = null;
+    mockedSignIn.mockResolvedValue({ ok: true, url: "/dashboard/demo-org" });
   mockedRedirect.mockImplementation((() => {
     return undefined as unknown as never;
   }) as (url: string) => never);
@@ -166,7 +162,7 @@ describe("startDemoAction", () => {
 
     const clientCount = (await tenantDb(orgId).client.count()) as number;
     const invoiceCount = (await tenantDb(orgId).invoice.count()) as number;
-    expect(clientCount).toBe(8);
+    expect(clientCount).toBe(6);
     expect(invoiceCount).toBe(30);
 
     expect(mockedSignIn).toHaveBeenCalled();
@@ -201,6 +197,8 @@ describe("startDemoAction", () => {
 
   it("case 3: two consecutive demo starts create two separate orgs; cross-org isolation", async () => {
     const { orgId: orgId1 } = await startDemo("1.1.1.1");
+    // Second visitor has no session: fresh demo user + fresh org.
+    mockSession = null;
     const { orgId: orgId2 } = await startDemo("2.2.2.2");
     const org1 = await db.organization.findUnique({ where: { id: orgId1 } });
     const org2 = await db.organization.findUnique({ where: { id: orgId2 } });
@@ -217,8 +215,8 @@ describe("startDemoAction", () => {
 
     const clients1 = (await tenantDb(orgId1).client.findMany()) as { id: string }[];
     const clients2 = (await tenantDb(orgId2).client.findMany()) as { id: string }[];
-    expect(clients1.length).toBe(8);
-    expect(clients2.length).toBe(8);
+    expect(clients1.length).toBe(6);
+    expect(clients2.length).toBe(6);
     expect(clients1.map((c) => c.id)).not.toEqual(clients2.map((c) => c.id));
 
     createdOrgIds.push(orgId1, orgId2);
@@ -391,9 +389,9 @@ describe("startDemoAction", () => {
 describe("demo data limits", () => {
   it("case 8: 101st client refused in demo org via createClientAction; non-demo orgs not limited", async () => {
     const { orgId, orgSlug } = await startDemo("1.2.3.4");
-    // bulk-insert 92 more clients (total 100) via createMany
+    // bulk-insert 94 more clients (total 100) via createMany
     await db.client.createMany({
-      data: Array.from({ length: 92 }, (_, i) => ({
+      data: Array.from({ length: 94 }, (_, i) => ({
         orgId,
         name: `C${8 + i}`,
         email: `c${8 + i}@example.com`,
@@ -439,7 +437,7 @@ describe("resetDemoAction", () => {
 
     const beforeClients = (await tenantDb(orgId).client.count()) as number;
     const beforeInvoices = (await tenantDb(orgId).invoice.count()) as number;
-    expect(beforeClients).toBe(8);
+    expect(beforeClients).toBe(6);
     expect(beforeInvoices).toBe(30);
 
     const resetRes = await resetDemoAction(orgSlug);
@@ -447,7 +445,7 @@ describe("resetDemoAction", () => {
 
     const afterClients = (await tenantDb(orgId).client.count()) as number;
     const afterInvoices = (await tenantDb(orgId).invoice.count()) as number;
-    expect(afterClients).toBe(8);
+    expect(afterClients).toBe(6);
     expect(afterInvoices).toBe(30);
     const org2 = await db.organization.findUnique({ where: { id: orgId } });
     expect(org2!.nextInvoiceNumber).toBe(31);

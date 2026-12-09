@@ -292,5 +292,6 @@ export async function exitDemoFormAction(): Promise<void> {
 }
 
 export async function startDemoFormAction(_formData: FormData): Promise<void> {
+  void _formData;
   await startDemoAction();
 }

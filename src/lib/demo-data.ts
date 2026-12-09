@@ -6,7 +6,7 @@ import { Prisma, PrismaClient } from "@prisma/client";
 import { calcTotals } from "@/lib/money";
 import type { Currency } from "@/lib/money";
 
-type Tx = Omit<PrismaClient, "$connect" | "$disconnect" | "$on" | "$use" | "$extends">;
+export type Tx = Omit<PrismaClient, "$connect" | "$disconnect" | "$on" | "$use" | "$extends">;
 
 export interface DemoDataResult {
   orgId: string;
@@ -24,10 +24,10 @@ export interface DemoClientRecord {
   orgId: string;
   name: string;
   email: string;
-  phone: null;
-  vatNumber: null;
-  address: null;
-  notes: null;
+  phone: string | null;
+  vatNumber: string | null;
+  address: string | null;
+  notes: string | null;
 }
 export interface DemoTeammateRecord {
   email: string;
@@ -134,27 +134,57 @@ function monthKeyUTC(d: Date): string {
 const TOTAL_INVOICES = 30;
 const CURRENCIES: Currency[] = ["GBP", "USD"];
 const CLIENT_NAMES = [
-  "Acme Design",
-  "Brightside Retail",
-  "Cedar & Co",
-  "Dockside Logistics",
-  "Evergreen Studio",
-  "Fountainhead Media",
-  "Gable Works",
-  "Harbor Freight Co",
+  "Northstar Logistics Ltd",
+  "Vanguard Digital",
+  "Kestrel Studio",
+  "Apex Cloud Systems",
+  "Meridian Retail Group",
+  "Pinnacle Consulting",
 ];
 const CLIENT_EMAILS = [
-  "billing@acme.example.com",
-  "ops@brightside.example.com",
-  "hello@cedarco.example.com",
-  "accounts@dockside.example.com",
-  "finance@evergreen.example.com",
-  "pay@fountainhead.example.com",
-  "admin@gable.example.com",
-  "billing@harbor.example.com",
+  "billing@northstar.example.com",
+  "ops@vanguard.example.com",
+  "hello@kestrel.example.com",
+  "accounts@apexcloud.example.com",
+  "finance@meridian.example.com",
+  "billing@pinnacle.example.com",
 ];
 const TEAMMATE_EMAILS_BASE = ["sam", "rio"];
+const TEAMMATE_NAMES = ["Sam Rivera", "Rio Chen"];
 const INVOICE_DESCS = ["Consulting", "Hosting", "Design", "License", "Support", "Retainer"];
+
+const CLIENT_DETAILS: Array<{ phone: string; vatNumber: string; address: string }> = [
+  {
+    phone: "+44 161 234 5678",
+    vatNumber: "GB123456789",
+    address: "Unit 5, Trafford Park, Manchester, M17 1QY",
+  },
+  {
+    phone: "+44 20 7123 4567",
+    vatNumber: "GB234567890",
+    address: "4th Floor, 123 Finsbury Pavement, London, EC2A 1AF",
+  },
+  {
+    phone: "+44 141 123 4567",
+    vatNumber: "GB345678901",
+    address: "Studio 7, The Briggait, Glasgow, G1 4LZ",
+  },
+  {
+    phone: "+44 117 123 4567",
+    vatNumber: "GB456789012",
+    address: "Unit 3, Bristol Temple Quarter, Bristol, BS1 6DX",
+  },
+  {
+    phone: "+44 151 123 4567",
+    vatNumber: "GB567890123",
+    address: "15 Castle Street, Liverpool, L2 6TA",
+  },
+  {
+    phone: "+44 121 123 4567",
+    vatNumber: "GB678901234",
+    address: "Suite 200, 1 Chamberlain Square, Birmingham, B3 3AX",
+  },
+];
 
 export function buildDemoDataRecords({
   orgId,
@@ -169,22 +199,25 @@ export function buildDemoDataRecords({
 }): DemoDataRecords {
   const rng = createSeededRandom(seed);
 
-  // ---- Clients (8) ----
-  const clients: DemoClientRecord[] = CLIENT_NAMES.map((name, i) => ({
-    orgId,
-    name,
-    email: CLIENT_EMAILS[i],
-    phone: null,
-    vatNumber: null,
-    address: null,
-    notes: null,
-  }));
+  // ---- Clients (6) with complete contact and tax details ----
+  const clients: DemoClientRecord[] = CLIENT_NAMES.map((name, i) => {
+    const details = CLIENT_DETAILS[i] ?? CLIENT_DETAILS[CLIENT_DETAILS.length - 1];
+    return {
+      orgId,
+      name,
+      email: CLIENT_EMAILS[i],
+      phone: details.phone,
+      vatNumber: details.vatNumber,
+      address: details.address,
+      notes: null,
+    };
+  });
 
   // ---- Teammates (2 extra users, MEMBER, isDemo) ----
   const teammateEmails = TEAMMATE_EMAILS_BASE.map((base) => `${base}-${seed}@demo.invalid`);
-  const teammateUsers: DemoTeammateRecord[] = teammateEmails.map((email) => ({
+  const teammateUsers: DemoTeammateRecord[] = teammateEmails.map((email, i) => ({
     email,
-    name: email.split("@")[0],
+    name: TEAMMATE_NAMES[i] ?? `Teammate ${i + 1}`,
     passwordHash: "$2a$12$" + seededRandomString(rng, 53),
     isDemo: true,
   }));
@@ -204,18 +237,32 @@ export function buildDemoDataRecords({
   const invoices: DemoInvoiceRecord[] = [];
   for (let i = 0; i < TOTAL_INVOICES; i++) {
     const number = i + 1;
-    const statusPick = pick(rng, statuses);
-    const status = statusPick.status;
+    let status: "PAID" | "SENT" | "DRAFT";
+    let monthsAgo: number;
+    let paidAt: Date | null = null;
+    if (i < 12) {
+      // Guarantee at least one paid invoice in each of the last 12 months so the
+      // revenue chart renders a bar for every month.
+      status = "PAID";
+      monthsAgo = i;
+    } else {
+      const statusPick = pick(rng, statuses);
+      status = statusPick.status;
+      monthsAgo = Math.floor(rng() * 12);
+    }
     const currency = pick(rng, CURRENCIES);
     const vatBps = rng() < 0.8 ? 2000 : 0;
-    const monthsAgo = Math.floor(rng() * 12);
-    const issueDate = addMonthsUTC(startOfMonthUTC(now), -monthsAgo);
-    issueDate.setUTCDate(1 + Math.floor(rng() * 25));
+    const issueMonth = addMonthsUTC(startOfMonthUTC(now), -monthsAgo);
+    const issueDay = 1 + Math.floor(rng() * 25);
+    const issueDate = new Date(issueMonth);
+    issueDate.setUTCDate(issueDay);
     const dueDate = new Date(issueDate);
     dueDate.setUTCDate(issueDate.getUTCDate() + (rng() < 0.7 ? 14 : 30));
-    let paidAt: Date | null = null;
     if (status === "PAID") {
-      paidAt = new Date(issueDate.getTime() + Math.floor(rng() * 20) * 86400000 + 3600000);
+      // Paid within the same calendar month as issued, always after issueDate.
+      const paidDay = Math.min(28, issueDay + 1 + Math.floor(rng() * 4));
+      paidAt = new Date(issueMonth);
+      paidAt.setUTCDate(paidDay);
     }
     const im = monthKeyUTC(issueDate);
     monthInvoiceCounts[im] = (monthInvoiceCounts[im] ?? 0) + 1;

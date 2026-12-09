@@ -18,7 +18,6 @@
 // need the plan constants / pure helpers should import from "@/lib/plan-constants"
 // instead.
 
-import { PrismaClient } from "@prisma/client";
 import { db } from "@/lib/db";
 import {
   FREE_MONTHLY_INVOICE_LIMIT,
@@ -56,7 +55,7 @@ export class QuotaExceededError extends Error {
   }
 }
 
-type Tx = Omit<PrismaClient, "$connect" | "$disconnect" | "$on" | "$use" | "$extends">;
+import type { Tx } from "./demo-data";
 
 /**
  * Consume one invoice quota slot inside the creating transaction.
