@@ -3,8 +3,7 @@
 // fake numbers, external images, fonts, or trackers.
 import Link from "next/link";
 import { auth } from "@/lib/auth";
-import { startDemoAction } from "@/app/demo/actions";
-import { getEnv } from "@/lib/env";
+import { DemoLaunchButton } from "@/components/demo-launch-button";
 import { db } from "@/lib/db";
 
 async function getDbStatus(): Promise<"ok" | "error"> {
@@ -51,30 +50,27 @@ const STEPS = [
 
 const TECH = ["Next.js 15 App Router", "TypeScript", "Tailwind CSS", "Prisma", "Neon Postgres", "Auth.js", "Resend", "Stripe", "Recharts"];
 
-async function startDemoFormAction(): Promise<void> {
-  await startDemoAction();
-}
-
 export default async function Home() {
   const [session, status] = await Promise.all([auth(), getDbStatus()]);
-  const env = getEnv();
-  const demoEnabled = env.DEMO_ENABLED === "true";
   const loggedIn = !!session?.user;
 
   return (
-    <main className="min-h-screen flex flex-col bg-white text-gray-900">
+    <main className="min-h-screen flex flex-col">
       {/* Header / nav */}
-      <header className="border-b border-gray-100 bg-white">
+      <header className="border-b border-white/75 bg-white/60 backdrop-blur-2xl sticky top-0 z-20">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex justify-between items-center py-4">
-            <Link href="/" className="text-xl font-bold tracking-tight">
+            <Link href="/" className="font-display text-xl font-bold tracking-tight text-[#0F0F0F]">
               InvoiceFlow
             </Link>
             <div className="flex items-center gap-3">
+              <DemoLaunchButton
+                className="bg-[#8BA66B] text-[#0F0F0F] hover:bg-[#7A965A] rounded-full px-4 py-2 text-sm font-medium shadow-sm"
+              />
               {loggedIn ? (
                 <Link
                   href="/dashboard"
-                  className="px-4 py-2 bg-blue-600 text-white rounded-md font-medium hover:bg-blue-700 transition-colors"
+                  className="inline-flex items-center justify-center gap-2 min-h-[40px] px-5 py-2.5 rounded-xl text-sm font-medium whitespace-nowrap bg-[#0F0F0F] text-white hover:bg-[#262626] active:scale-[0.99] shadow-sm transition-all cursor-pointer"
                 >
                   Go to dashboard
                 </Link>
@@ -82,13 +78,13 @@ export default async function Home() {
                 <>
                   <Link
                     href="/login"
-                    className="px-4 py-2 text-gray-700 rounded-md hover:bg-gray-50 transition-colors"
+                    className="inline-flex items-center justify-center gap-2 min-h-[38px] px-4 py-2 rounded-xl text-sm font-medium whitespace-nowrap bg-white/75 hover:bg-white text-[#0F0F0F] border border-black/10 backdrop-blur-md shadow-2xs transition-all cursor-pointer"
                   >
                     Log in
                   </Link>
                   <Link
                     href="/register"
-                    className="px-4 py-2 border border-gray-300 text-gray-700 rounded-md font-medium hover:bg-gray-50 transition-colors"
+                    className="inline-flex items-center justify-center gap-2 min-h-[40px] px-5 py-2.5 rounded-xl text-sm font-medium whitespace-nowrap bg-[#0F0F0F] text-white hover:bg-[#262626] active:scale-[0.99] shadow-sm transition-all cursor-pointer"
                   >
                     Register
                   </Link>
@@ -101,46 +97,48 @@ export default async function Home() {
 
       <div className="flex-1">
         {/* Hero */}
-        <section className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-20 text-center">
-          <h1 className="text-3xl sm:text-5xl font-bold tracking-tight mb-4">
+        <section className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-24 text-center">
+          <h1 className="font-display text-4xl sm:text-6xl font-bold tracking-tight mb-6 text-[#0F0F0F]">
             InvoiceFlow
           </h1>
-          <p className="text-lg sm:text-xl text-gray-600 mb-8 max-w-2xl mx-auto">
+          <p className="text-lg sm:text-xl text-[#52525B] mb-10 max-w-2xl mx-auto leading-relaxed">
             Multi-tenant B2B invoicing for modern teams. Send invoices, accept online payments,
-            and track revenue &mdash; all in one workspace.
+            and track revenue · all in one workspace.
           </p>
           <div className="flex flex-col sm:flex-row items-center justify-center gap-3">
-            {demoEnabled ? (
-              <form action={startDemoFormAction}>
-                <button
-                  type="submit"
-                  className="px-6 py-3 bg-blue-600 text-white rounded-md font-medium hover:bg-blue-700 transition-colors"
-                >
-                  Try the demo
-                </button>
-              </form>
-            ) : null}
-            <Link
-              href="/register"
-              className="px-6 py-3 border border-gray-300 text-gray-700 rounded-md font-medium hover:bg-gray-50 transition-colors"
-            >
-              Register
-            </Link>
+            {loggedIn ? (
+              <Link
+                href="/dashboard"
+                className="inline-flex items-center justify-center gap-2 min-h-[40px] px-5 py-2.5 rounded-xl text-sm font-medium whitespace-nowrap bg-[#0F0F0F] text-white hover:bg-[#262626] active:scale-[0.99] shadow-sm transition-all cursor-pointer"
+              >
+                Go to dashboard
+              </Link>
+            ) : (
+              <Link
+                href="/register"
+                className="inline-flex items-center justify-center gap-2 min-h-[40px] px-5 py-2.5 rounded-xl text-sm font-medium whitespace-nowrap bg-[#0F0F0F] text-white hover:bg-[#262626] active:scale-[0.99] shadow-sm transition-all cursor-pointer"
+              >
+                Register
+              </Link>
+            )}
+            <DemoLaunchButton
+              className="bg-[#8BA66B] text-[#0F0F0F] hover:bg-[#7A965A] rounded-full px-6 py-3 font-semibold shadow-sm"
+            />
           </div>
         </section>
 
         {/* How it works */}
-        <section className="py-12 border-y border-gray-100">
+        <section className="py-16 border-y border-white/60">
           <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
-            <h2 className="text-xl font-bold mb-8 text-center">How it works</h2>
+            <h2 className="font-display text-xl font-bold tracking-tight mb-10 text-center text-[#0F0F0F]">How it works</h2>
             <ol className="grid sm:grid-cols-3 gap-8 text-center">
               {STEPS.map((step, i) => (
                 <li key={i}>
-                  <div className="mx-auto w-10 h-10 rounded-full bg-blue-600 text-white flex items-center justify-center text-sm font-bold mb-3">
+                  <div className="mx-auto w-12 h-12 rounded-full bg-[#8BA66B] text-[#0F0F0F] flex items-center justify-center font-display text-sm font-bold mb-4">
                     {String(i + 1)}
                   </div>
-                  <h3 className="font-semibold mb-2">{step.title}</h3>
-                  <p className="text-sm text-gray-600">{step.description}</p>
+                  <h3 className="font-display font-semibold mb-2 text-[#0F0F0F]">{step.title}</h3>
+                  <p className="text-sm text-[#52525B]">{step.description}</p>
                 </li>
               ))}
             </ol>
@@ -148,14 +146,14 @@ export default async function Home() {
         </section>
 
         {/* Features */}
-        <section className="py-12">
+        <section className="py-16">
           <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
-            <h2 className="text-xl font-bold mb-8 text-center">Features</h2>
+            <h2 className="font-display text-xl font-bold tracking-tight mb-10 text-center text-[#0F0F0F]">Features</h2>
             <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-6">
               {FEATURES.map((feature, i) => (
-                <div key={i} className="p-4 border border-gray-100 rounded-lg">
-                  <h3 className="font-semibold mb-2">{feature.name}</h3>
-                  <p className="text-sm text-gray-600">{feature.description}</p>
+                <div key={i} className="rounded-2xl bg-white/65 backdrop-blur-xl border border-white/75 shadow-[0_8px_30px_rgba(15,15,15,0.04)] p-6">
+                  <h3 className="font-display font-semibold mb-2 text-[#0F0F0F]">{feature.name}</h3>
+                  <p className="text-sm text-[#52525B]">{feature.description}</p>
                 </div>
               ))}
             </div>
@@ -163,16 +161,17 @@ export default async function Home() {
         </section>
 
         {/* Built with */}
-        <section className="py-12 bg-gray-50">
+        <section className="py-16 rounded-2xl bg-white/65 backdrop-blur-xl border border-white/75 shadow-[0_8px_30px_rgba(15,15,15,0.04)]">
           <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
-            <h2 className="text-xl font-bold mb-6 text-center">Built with</h2>
-            <p className="text-sm text-gray-500 text-center mb-8">
-              No external fonts, images, or trackers.
+            <h2 className="font-display text-xl font-bold tracking-tight mb-6 text-center text-[#0F0F0F]">Built with</h2>
+            <p className="text-sm text-[#52525B] text-center mb-10">
+              No external images or trackers. System font stack replaced with Red Hat Display and
+              Red Hat Text, served by next/font.
             </p>
             <div className="flex flex-wrap justify-center gap-2">
               {TECH.map((t, i) => (
-                <span key={i} className="text-xs text-gray-600">
-                  {t}{i < TECH.length - 1 ? " &middot; " : ""}
+                <span key={i} className="text-xs text-[#52525B]">
+                  {t}{i < TECH.length - 1 ? " · " : ""}
                 </span>
               ))}
             </div>
@@ -180,11 +179,11 @@ export default async function Home() {
         </section>
 
         {/* Honesty note */}
-        <section className="py-12">
+        <section className="py-16">
           <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
-            <div className="border border-gray-100 rounded-lg p-6 bg-gray-50">
-              <p className="text-sm text-gray-600">
-                <strong>Test mode, fake data.</strong> The live site runs Stripe in test mode only.
+            <div className="rounded-2xl border border-white/75 p-6 bg-white/65 backdrop-blur-xl shadow-[0_8px_30px_rgba(15,15,15,0.04)]">
+              <p className="text-sm text-[#52525B]">
+                <strong className="text-[#0F0F0F]">Test mode, fake data.</strong> The live site runs Stripe in test mode only.
                 The one-click demo creates a temporary workspace populated with fake data that
                 expires after 24 hours. No real payments are processed.
               </p>
@@ -194,21 +193,21 @@ export default async function Home() {
       </div>
 
       {/* Footer */}
-      <footer className="border-t border-gray-100 bg-white mt-auto">
+      <footer className="border-t border-white/60 mt-auto">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-          <div className="flex flex-col sm:flex-row justify-between items-center gap-4 text-xs text-gray-500">
-            <p>
-              InvoiceFlow &middot; Open source on{" "}
+          <div className="flex flex-col sm:flex-row justify-between items-center gap-4 text-xs text-[#52525B]">
+            <p className="text-[#52525B]">
+              InvoiceFlow · Open source on{" "}
               <Link
                 href="https://github.com/the-abrar/invoiceflow"
-                className="text-gray-600 hover:underline"
+                className="text-[#0F0F0F] hover:underline"
               >
                 GitHub
               </Link>
             </p>
             <p>
               System status:{" "}
-              <span className={`font-semibold ${status === "ok" ? "text-green-600" : "text-red-600"}`}>
+              <span className={`font-semibold ${status === "ok" ? "text-[#3F5726]" : "text-[#D97706]"}`}>
                 {status === "ok" ? "operational" : "degraded"}
               </span>
             </p>
