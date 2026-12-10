@@ -259,6 +259,41 @@ test("public invoice page renders without overflow", async ({ page }) => {
   await db.user.delete({ where: { id: user.id } }).catch(() => {});
 });
 
+test("public routes return 200 with no client errors (regression: middleware NextAuth() crash)", async ({ page }) => {
+  let consoleErrors: string[] = [];
+  page.on("console", (msg) => {
+    if (msg.type() === "error") {
+      consoleErrors.push(msg.text());
+    }
+  });
+
+  const assertHealthy = async (url: string) => {
+    const before = consoleErrors.length;
+    const res = await page.goto(url);
+    expect(res?.status()).toBe(200);
+    await expect(page.getByRole("heading", { name: "Something went wrong" })).not.toBeVisible();
+    const newErrors = consoleErrors.slice(before);
+    consoleErrors = [];
+    expect(newErrors).toEqual([]);
+  };
+
+  await assertHealthy("/");
+  await assertHealthy("/login");
+  await assertHealthy("/register");
+
+  // One dashboard page: requires an authenticated session.
+  await page.goto("/login");
+  await page.fill('input[name="email"]', EMAIL);
+  await page.fill('input[name="password"]', PASSWORD);
+  await page.click('button[type="submit"]');
+  await page.waitForURL((url) => Boolean(url.pathname.match(/^\/dashboard\/[^/]+($|\/)/)), { timeout: 15000 });
+
+  const res = await page.goto("/dashboard");
+  expect(res?.status()).toBe(200);
+  await expect(page.getByRole("heading", { name: "Something went wrong" })).not.toBeVisible();
+  expect(consoleErrors).toEqual([]);
+});
+
 function mkEmail(): string {
   return `layout-public-${Date.now()}-${Math.floor(Math.random() * 10000)}@example.com`;
 }

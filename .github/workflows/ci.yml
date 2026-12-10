@@ -12,6 +12,17 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
+    env:
+      # Dummy values: the build and the public-route smoke test never connect to a real DB.
+      DATABASE_URL: "postgresql://user:password@localhost:5432/db?sslmode=require"
+      DIRECT_URL: "postgresql://user:password@localhost:5432/db?sslmode=require"
+      AUTH_SECRET: "dummy-smoke-secret-do-not-use-in-production"
+      NEXTAUTH_URL: "http://localhost:3000"
+      AUTH_URL: "http://localhost:3000"
+      STRIPE_SECRET_KEY: ""
+      STRIPE_WEBHOOK_SECRET: ""
+      RESEND_API_KEY: ""
+      AUTH_TRUST_HOST: "true"
     steps:
       - uses: actions/checkout@v5
 
@@ -25,17 +36,20 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
-        env:
-          # Dummy values: the build is fully dynamic and never connects to the DB.
-          DATABASE_URL: "postgresql://user:password@localhost:5432/db?sslmode=require"
-          DIRECT_URL: "postgresql://user:password@localhost:5432/db?sslmode=require"
-          AUTH_SECRET: "dummy-build-secret-do-not-use-in-production"
-          NEXTAUTH_URL: "http://localhost:3000"
-          AUTH_URL: "http://localhost:3000"
-          STRIPE_SECRET_KEY: ""
-          STRIPE_WEBHOOK_SECRET: ""
-          RESEND_API_KEY: ""
-          AUTH_TRUST_HOST: "true"
+      - run: |
+          npx next start &
+          START_PID=$!
+          sleep 8
+          failed=0
+          for path in / /login /register; do
+            code=$(curl -s -o /dev/null -w "%{http_code}" --max-time 20 "http://localhost:3000$path" || true)
+            echo "$path -> $code"
+            if [ "$code" != "200" ]; then failed=1; fi
+          done
+          kill "$START_PID" 2>/dev/null || true
+          wait "$START_PID" 2>/dev/null || true
+          if [ "$failed" -ne 0 ]; then echo "::error::Public-route smoke test failed"; exit 1; fi
+          echo "Smoke test passed: / /login /register all return 200"
 
   integration:
     needs: test

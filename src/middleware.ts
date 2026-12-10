@@ -4,7 +4,7 @@ import { authConfig } from "@/lib/auth.config";
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 
-const { auth } = NextAuth(authConfig as NextAuthConfig);
+const { auth } = NextAuth({ ...authConfig, providers: [] } as NextAuthConfig);
 
 export async function middleware(request: NextRequest) {
   const session = await auth();
