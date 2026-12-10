@@ -11,7 +11,7 @@
 <br/>
 
 [![CI](https://img.shields.io/github/actions/workflow/status/the-abrar/invoiceflow/ci.yml?branch=main&style=for-the-badge&logo=githubactions&logoColor=white&label=CI)](https://github.com/the-abrar/invoiceflow/actions)
-[![Live Demo](https://img.shields.io/badge/Live_Demo-Try_it_in_1_click-2563eb?style=for-the-badge&logo=vercel&logoColor=white)](<LIVE_URL>)
+[![Live Demo](https://img.shields.io/badge/Live_Demo-Try_it_in_1_click-2563eb?style=for-the-badge&logo=vercel&logoColor=white)](<[LIVE_URL](https://invoiceflow-brown.vercel.app/)>)
 [![License: MIT](https://img.shields.io/badge/License-MIT-22c55e?style=for-the-badge)](LICENSE)
 [![Node](https://img.shields.io/badge/Node-%E2%89%A5_20-339933?style=for-the-badge&logo=nodedotjs&logoColor=white)](https://nodejs.org)
 
